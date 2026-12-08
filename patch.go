@@ -16,6 +16,22 @@ const maxPatchBytes = 1024 * 1024
 
 var patchHashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
+func validatePatchPath(raw string) error {
+	if strings.HasPrefix(raw, "\"") || strings.Contains(raw, "\\t") {
+		return errors.New("quoted or timestamped patch paths are not supported")
+	}
+	clean := filepath.Clean(filepath.FromSlash(raw))
+	if filepath.IsAbs(clean) || clean == "." || clean == ".." ||
+		strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("unsafe patch path %q", raw)
+	}
+	first := strings.Split(filepath.ToSlash(clean), "/")[0]
+	if first == ".git" || first == ".zinc" {
+		return fmt.Errorf("patches may not modify %s", first)
+	}
+	return nil
+}
+
 func readAndValidatePatch(path string) ([]byte, string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -34,6 +50,13 @@ func readAndValidatePatch(path string) ([]byte, string, error) {
 	}
 	for _, line := range strings.Split(text, "\n") {
 		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			fields := strings.Fields(line)
+			if len(fields) != 4 || !strings.HasPrefix(fields[2], "a/") || !strings.HasPrefix(fields[3], "b/") {
+				return nil, "", errors.New("unsupported or malformed diff header")
+			}
+			if err := validatePatchPath(strings.TrimPrefix(fields[2], "a/")); err != nil { return nil, "", err }
+			if err := validatePatchPath(strings.TrimPrefix(fields[3], "b/")); err != nil { return nil, "", err }
 		case strings.HasPrefix(line, "new file mode "),
 			strings.HasPrefix(line, "deleted file mode "),
 			strings.HasPrefix(line, "old mode "),
