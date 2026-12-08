@@ -27,7 +27,7 @@ func initTestGitRepo(t *testing.T) string {
 
 func TestApplyApprovedPatchRequiresExactFingerprintAndCanRevert(t *testing.T) {
 	root := initTestGitRepo(t)
-	patch := "diff --git a/sample.txt b/sample.txt\nindex 3f5c... .. 0000000 100644\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-before\n+after\n"
+	patch := "diff --git a/sample.txt b/sample.txt\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-before\n+after\n"
 	patchPath := filepath.Join(t.TempDir(), "change.patch")
 	if err := os.WriteFile(patchPath, []byte(patch), 0600); err != nil { t.Fatal(err) }
 	_, hash, err := readAndValidatePatch(patchPath)
