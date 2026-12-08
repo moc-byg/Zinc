@@ -1,0 +1,4 @@
+zinc
+zinc.exe
+dist/
+*.test
