@@ -33,9 +33,10 @@ You can also send a single prompt:
 
 ```sh
 zinc chat "Explain what this Go function does"
+zinc agent "Add input validation to the configuration loader"
 ```
 
-In interactive chat, type `/clear` to reset the conversation context or `/exit` to leave. The conversation is held in memory for that chat session only.
+In interactive chat, type `/clear` to reset the conversation context or `/exit` to leave. The conversation is held in memory for that chat session only.\n\n## Coding agent (preview)\n\nRun `zinc agent "<task>"` from a project directory. ZINC reads a bounded set of supported text files (up to 40 files and 64 KiB total context), sends that context and your task to the selected Ollama model, and asks it for an implementation plan and unified-diff proposal. Hidden directories (including `.git`), build output, dependency folders, and hidden files are excluded.\n\n**This preview is read-only:** it displays a proposal but does not edit files or execute commands. Review any suggested patch before applying it yourself. An explicit, validated patch-application workflow with confirmation is planned for a later milestone.
 
 ## Other commands
 
@@ -53,7 +54,7 @@ Configuration is stored in the platform's user config directory, under `zinc/con
 
 ## Current scope
 
-ZINC currently provides configuration, provider selection, Ollama connectivity checks, installed-model discovery, and interactive/single-prompt Ollama chat. Project context, safe code-editing tools, checkpoints, and a richer terminal UI are planned follow-on features.
+ZINC currently provides configuration, provider selection, Ollama connectivity checks, installed-model discovery, and interactive/single-prompt Ollama chat, and a read-only coding-agent preview that gathers bounded project context and proposes changes. Validated patch application with explicit approval, checkpoints, and a richer terminal UI are planned follow-on features.
 
 ## Tests
 
