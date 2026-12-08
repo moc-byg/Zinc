@@ -17,7 +17,7 @@ const maxPatchBytes = 1024 * 1024
 var patchHashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func validatePatchPath(raw string) error {
-	if strings.HasPrefix(raw, "\"") || strings.Contains(raw, "\\t") {
+	if strings.HasPrefix(raw, "\"") || strings.Contains(raw, "\t") {
 		return errors.New("quoted or timestamped patch paths are not supported")
 	}
 	clean := filepath.Clean(filepath.FromSlash(raw))
@@ -71,19 +71,10 @@ func readAndValidatePatch(path string) ([]byte, string, error) {
 			if raw == "/dev/null" {
 				return nil, "", errors.New("new and deleted files are not supported yet")
 			}
-			if strings.HasPrefix(raw, "\"") || strings.Contains(raw, "\t") {
-				return nil, "", errors.New("quoted or timestamped patch paths are not supported")
-			}
 			raw = strings.TrimPrefix(raw, "a/")
 			raw = strings.TrimPrefix(raw, "b/")
-			clean := filepath.Clean(filepath.FromSlash(raw))
-			if filepath.IsAbs(clean) || clean == "." || clean == ".." ||
-				strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-				return nil, "", fmt.Errorf("unsafe patch path %q", raw)
-			}
-			first := strings.Split(filepath.ToSlash(clean), "/")[0]
-			if first == ".git" || first == ".zinc" {
-				return nil, "", fmt.Errorf("patches may not modify %s", first)
+			if err := validatePatchPath(raw); err != nil {
+				return nil, "", err
 			}
 		}
 	}
@@ -123,7 +114,10 @@ func runPatchPreview(root, patchPath string, output *strings.Builder) error {
 	fmt.Fprintf(output, "Patch SHA-256: %s\n", hash)
 	fmt.Fprintf(output, "Patch size: %d bytes\n", len(data))
 	fmt.Fprintln(output, "Validation: passed (git apply --check)")
-	fmt.Fprintln(output, "\nReview this exact diff. To apply it, run:")
+	fmt.Fprintln(output, "\n--- Reviewed diff ---")
+	output.Write(data)
+	if !strings.HasSuffix(string(data), "\n") { output.WriteByte('\n') }
+	fmt.Fprintln(output, "\nTo apply this exact diff, run:")
 	fmt.Fprintf(output, "  zinc patch apply %s --approve %s\n", patchPath, hash)
 	return nil
 }
