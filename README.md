@@ -38,6 +38,29 @@ zinc agent "Add input validation to the configuration loader"
 
 In interactive chat, type `/clear` to reset the conversation context or `/exit` to leave. The conversation is held in memory for that chat session only.\n\n## Coding agent (preview)\n\nRun `zinc agent "<task>"` from a project directory. ZINC reads a bounded set of supported text files (up to 40 files and 64 KiB total context), sends that context and your task to the selected Ollama model, and asks it for an implementation plan and unified-diff proposal. Hidden directories (including `.git`), build output, dependency folders, and hidden files are excluded.\n\n**This preview is read-only:** it displays a proposal but does not edit files or execute commands. Review any suggested patch before applying it yourself. An explicit, validated patch-application workflow with confirmation is planned for a later milestone.
 
+
+## Reviewed patch workflow
+
+The coding agent still only proposes changes. Save a model-generated unified diff to a patch file, then inspect it before applying:
+
+```sh
+zinc patch preview change.patch
+```
+
+Preview validates the patch with `git apply --check` and prints its SHA-256 fingerprint. Applying requires that exact fingerprint as an explicit approval:
+
+```sh
+zinc patch apply change.patch --approve <sha256>
+```
+
+ZINC only applies patches to a clean Git working tree. It currently accepts text-file modifications only; binary changes, file additions/deletions, renames, copies, and mode changes are rejected. Before applying, ZINC stores a rollback patch in `.zinc/checkpoints/`. Revert it with:
+
+```sh
+zinc patch revert <sha256>
+```
+
+Review the diff and fingerprint carefully. Approval applies that exact patch; it does not run commands suggested by the model.
+
 ## Other commands
 
 ```sh
