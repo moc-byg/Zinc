@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 type Config struct {
 	Provider  string `json:"provider"`
@@ -223,6 +223,9 @@ func run(args []string) error {
 		fmt.Println("  zinc chat                Start an interactive chat")
 		fmt.Println("  zinc chat <prompt>       Send one prompt and exit")
 		fmt.Println("  zinc agent <task>        Analyze the project and propose a patch (read-only)")
+		fmt.Println("  zinc patch preview <file> Validate and fingerprint a unified diff")
+		fmt.Println("  zinc patch apply <file> --approve <sha256>  Apply the exact reviewed diff")
+		fmt.Println("  zinc patch revert <sha256> Revert a ZINC checkpoint")
 		fmt.Println("  zinc status              Show provider and Ollama availability")
 		fmt.Println("  zinc models              Detect models installed in Ollama")
 		fmt.Println("  zinc model               Show selected model")
@@ -242,6 +245,45 @@ func run(args []string) error {
 	case "agent":
 		task := strings.TrimSpace(strings.Join(args[1:], " "))
 		return runAgent(cfg, task, os.Stdout)
+	case "patch":
+		root, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		if len(args) < 2 {
+			return errors.New("usage: zinc patch preview <file> | apply <file> --approve <sha256> | revert <sha256>")
+		}
+		switch args[1] {
+		case "preview":
+			if len(args) != 3 {
+				return errors.New("usage: zinc patch preview <file>")
+			}
+			var output strings.Builder
+			if err := runPatchPreview(root, args[2], &output); err != nil {
+				return err
+			}
+			fmt.Print(output.String())
+		case "apply":
+			if len(args) != 5 || args[3] != "--approve" {
+				return errors.New("usage: zinc patch apply <file> --approve <sha256>")
+			}
+			hash, err := applyApprovedPatch(root, args[2], args[4])
+			if err != nil {
+				return err
+			}
+			fmt.Printf("Patch applied. Rollback checkpoint: %s\\n", hash)
+			fmt.Printf("To revert: zinc patch revert %s\\n", hash)
+		case "revert":
+			if len(args) != 3 {
+				return errors.New("usage: zinc patch revert <sha256>")
+			}
+			if err := revertPatch(root, args[2]); err != nil {
+				return err
+			}
+			fmt.Println("Patch reverted and checkpoint removed.")
+		default:
+			return errors.New("unknown patch action; use preview, apply, or revert")
+		}
 	case "provider":
 		if len(args) == 1 {
 			fmt.Println(cfg.Provider)
