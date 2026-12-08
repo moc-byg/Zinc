@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 type Config struct {
 	Provider  string `json:"provider"`
@@ -222,6 +222,7 @@ func run(args []string) error {
 		fmt.Println("Usage:")
 		fmt.Println("  zinc chat                Start an interactive chat")
 		fmt.Println("  zinc chat <prompt>       Send one prompt and exit")
+		fmt.Println("  zinc agent <task>        Analyze the project and propose a patch (read-only)")
 		fmt.Println("  zinc status              Show provider and Ollama availability")
 		fmt.Println("  zinc models              Detect models installed in Ollama")
 		fmt.Println("  zinc model               Show selected model")
@@ -238,6 +239,9 @@ func run(args []string) error {
 	case "chat":
 		prompt := strings.TrimSpace(strings.Join(args[1:], " "))
 		return runChat(cfg, os.Stdin, os.Stdout, prompt)
+	case "agent":
+		task := strings.TrimSpace(strings.Join(args[1:], " "))
+		return runAgent(cfg, task, os.Stdout)
 	case "provider":
 		if len(args) == 1 {
 			fmt.Println(cfg.Provider)
