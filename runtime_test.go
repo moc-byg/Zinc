@@ -138,3 +138,15 @@ func mustJSONResponse(content string) []byte {
 	if err != nil { panic(err) }
 	return data
 }
+
+func TestValidateTaskActionShapeRejectsUnexpectedAndBinaryContent(t *testing.T) {
+	cases := []taskAction{
+		{Type:"create_directory", Path:"ref", Content:"ignored", Reason:"create folder"},
+		{Type:"create_file", Path:"binary.dat", Content:"bad\x00data", Reason:"create file"},
+	}
+	for _, action := range cases {
+		if err := validateTaskActionShape(action); err == nil {
+			t.Errorf("expected action to be rejected: %#v", action)
+		}
+	}
+}
