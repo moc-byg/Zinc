@@ -166,6 +166,45 @@ func sendChat(client *http.Client, cfg Config, messages []chatMessage) (string, 
 	return result.Message.Content, nil
 }
 
+func sendChatStream(client *http.Client, cfg Config, messages []chatMessage, output io.Writer) (string, error) {
+	if cfg.Provider != "ollama" {
+		return "", fmt.Errorf("chat is not supported for provider %q yet", cfg.Provider)
+	}
+	if strings.TrimSpace(cfg.Model) == "" {
+		return "", errors.New("no model selected; run 'zinc models' and then 'zinc model <name>'")
+	}
+	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: true}
+	body, err := json.Marshal(payload)
+	if err != nil { return "", fmt.Errorf("encode chat request: %w", err) }
+	url := strings.TrimRight(cfg.OllamaURL, "/") + "/api/chat"
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil { return "", err }
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil { return "", fmt.Errorf("cannot reach Ollama at %s: %w", cfg.OllamaURL, err) }
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", fmt.Errorf("Ollama returned %s: %s", resp.Status, strings.TrimSpace(string(detail)))
+	}
+	var answer strings.Builder
+	decoder := json.NewDecoder(resp.Body)
+	for {
+		var chunk chatResponse
+		err := decoder.Decode(&chunk)
+		if errors.Is(err, io.EOF) { break }
+		if err != nil { return answer.String(), fmt.Errorf("decode Ollama stream: %w", err) }
+		if chunk.Error != "" { return answer.String(), fmt.Errorf("Ollama: %s", chunk.Error) }
+		if chunk.Message.Content != "" {
+			answer.WriteString(chunk.Message.Content)
+			if _, err := io.WriteString(output, chunk.Message.Content); err != nil { return answer.String(), err }
+		}
+	}
+	if strings.TrimSpace(answer.String()) == "" { return "", errors.New("Ollama returned an empty response") }
+	fmt.Fprintln(output)
+	return answer.String(), nil
+}
+
 func runChat(cfg Config, input io.Reader, output io.Writer, initialPrompt string) error {
 	client := &http.Client{Timeout: 10 * time.Minute}
 	messages := make([]chatMessage, 0, 8)
