@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.6.0"
+const version = "0.7.0"
 
 type Config struct {
 	Provider  string `json:"provider"`
@@ -264,6 +264,7 @@ func run(args []string) error {
 		fmt.Println("  zinc chat <prompt>       Send one prompt and exit")
 		fmt.Println("  zinc agent <task>        Analyze the project and propose a validated patch (read-only)")
 		fmt.Println("  zinc patch preview <file> Validate and fingerprint a unified diff")
+		fmt.Println("  zinc patch review <file>  Open interactive patch review")
 		fmt.Println("  zinc patch apply <file> --approve <sha256>  Apply the exact reviewed diff")
 		fmt.Println("  zinc patch revert <sha256> Revert a ZINC checkpoint")
 		fmt.Println("  zinc status              Show provider and Ollama availability")
@@ -291,7 +292,7 @@ func run(args []string) error {
 			return err
 		}
 		if len(args) < 2 {
-			return errors.New("usage: zinc patch preview <file> | apply <file> --approve <sha256> | revert <sha256>")
+			return errors.New("usage: zinc patch preview <file> | review <file> | apply <file> --approve <sha256> | revert <sha256>")
 		}
 		switch args[1] {
 		case "preview":
