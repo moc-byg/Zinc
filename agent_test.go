@@ -44,3 +44,18 @@ func TestRunAgentRequiresTask(t *testing.T) {
 		t.Fatalf("expected usage error, got %v", err)
 	}
 }
+
+
+func TestExtractUnifiedDiffFromFence(t *testing.T) {
+	answer := "Plan first.\n\n```diff\ndiff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n```"
+	got := extractUnifiedDiff(answer)
+	if !strings.HasPrefix(got, "diff --git a/main.go b/main.go") || !strings.Contains(got, "-old") || !strings.Contains(got, "+new") {
+		t.Fatalf("unexpected extracted diff: %q", got)
+	}
+}
+
+func TestExtractUnifiedDiffMissing(t *testing.T) {
+	if got := extractUnifiedDiff("Only a plan, no patch."); got != "" {
+		t.Fatalf("expected no diff, got %q", got)
+	}
+}

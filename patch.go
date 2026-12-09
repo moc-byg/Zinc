@@ -115,8 +115,7 @@ func runPatchPreview(root, patchPath string, output *strings.Builder) error {
 	fmt.Fprintf(output, "Patch size: %d bytes\n", len(data))
 	fmt.Fprintln(output, "Validation: passed (git apply --check)")
 	fmt.Fprintln(output, "\n--- Reviewed diff ---")
-	output.Write(data)
-	if !strings.HasSuffix(string(data), "\n") { output.WriteByte('\n') }
+	writeColorizedDiff(output, data)
 	fmt.Fprintln(output, "\nTo apply this exact diff, run:")
 	fmt.Fprintf(output, "  zinc patch apply %s --approve %s\n", patchPath, hash)
 	return nil
@@ -169,4 +168,23 @@ func revertPatch(root, hash string) error {
 		return fmt.Errorf("patch reverted, but checkpoint cleanup failed: %w", err)
 	}
 	return nil
+}
+
+
+func writeColorizedDiff(output *strings.Builder, data []byte) {
+	color := os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+	for _, line := range strings.SplitAfter(string(data), "\n") {
+		if line == "" { continue }
+		if !color { output.WriteString(line); continue }
+		switch {
+		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+			output.WriteString(line)
+		case strings.HasPrefix(line, "+"):
+			output.WriteString("\x1b[32m" + line + "\x1b[0m")
+		case strings.HasPrefix(line, "-"):
+			output.WriteString("\x1b[31m" + line + "\x1b[0m")
+		default:
+			output.WriteString(line)
+		}
+	}
 }

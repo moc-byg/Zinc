@@ -36,3 +36,28 @@ func TestReadAndValidatePatchRejectsBinaryAndDeletion(t *testing.T) {
 		})
 	}
 }
+
+
+func TestWriteColorizedDiff(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm")
+	var output strings.Builder
+	writeColorizedDiff(&output, []byte("--- a/main.go\n+++ b/main.go\n-old\n+new\n context\n"))
+	got := output.String()
+	if !strings.Contains(got, "\x1b[31m-old") || !strings.Contains(got, "\x1b[32m+new") {
+		t.Fatalf("expected red deletion and green insertion, got %q", got)
+	}
+	if strings.Contains(got, "\x1b[31m---") || strings.Contains(got, "\x1b[32m+++") {
+		t.Fatalf("diff headers should not be colored as changed lines: %q", got)
+	}
+}
+
+func TestWriteColorizedDiffHonorsNoColor(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("TERM", "xterm")
+	var output strings.Builder
+	writeColorizedDiff(&output, []byte("-old\n+new\n"))
+	if strings.Contains(output.String(), "\x1b[") {
+		t.Fatalf("unexpected ANSI escape with NO_COLOR set: %q", output.String())
+	}
+}
