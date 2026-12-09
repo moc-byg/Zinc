@@ -2,3 +2,4 @@ zinc
 zinc.exe
 dist/
 *.test
+\n.zinc/\n
