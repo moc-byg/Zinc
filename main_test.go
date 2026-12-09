@@ -76,6 +76,7 @@ func TestSendChatStreamPrintsIncrementalChunks(t *testing.T) {
 		var got chatRequest
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil { t.Fatalf("decode request: %v", err) }
 		if !got.Stream { t.Error("expected streaming request") }
+		if got.Options["num_predict"] != 1536 { t.Errorf("num_predict = %d, want 1536", got.Options["num_predict"]) }
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		_, _ = w.Write([]byte(`{"message":{"role":"assistant","content":"hello "},"done":false}` + "\n"))
 		_, _ = w.Write([]byte(`{"message":{"role":"assistant","content":"world"},"done":true}` + "\n"))
