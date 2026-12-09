@@ -271,7 +271,7 @@ func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, o
 			fmt.Fprintf(output, "Action changed after approval; rejected: %v\n", err)
 			return nil
 		}
-		result, err := executeTaskAction(root, action)
+		result, err := executeTaskAction(root, action, output)
 		if err != nil {
 			fmt.Fprintf(output, "Action failed: %v\nStopping; no further actions will run.\n", err)
 			return nil
@@ -286,7 +286,7 @@ func isYes(value string) bool {
 	return strings.EqualFold(strings.TrimSpace(value), "y") || strings.EqualFold(strings.TrimSpace(value), "yes")
 }
 
-func executeTaskAction(root string, action taskAction) (string, error) {
+func executeTaskAction(root string, action taskAction, output io.Writer) (string, error) {
 	if taskActionNeedsAllValidated(action) {
 		var args []string
 		switch action.Type {
@@ -316,7 +316,10 @@ func executeTaskAction(root string, action taskAction) (string, error) {
 			out = append(out[:maxTaskCommandOutput], []byte("\n[output truncated]")...)
 		}
 		if len(out) > 0 {
-			fmt.Printf("%s", "")
+			_, _ = output.Write(out)
+			if out[len(out)-1] != '\\n' {
+				fmt.Fprintln(output)
+			}
 		}
 		if err != nil {
 			return "", fmt.Errorf("%s %s failed: %s: %w", binary, strings.Join(args, " "), strings.TrimSpace(string(out)), err)
