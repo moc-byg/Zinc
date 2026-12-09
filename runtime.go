@@ -286,6 +286,23 @@ func isYes(value string) bool {
 	return strings.EqualFold(strings.TrimSpace(value), "y") || strings.EqualFold(strings.TrimSpace(value), "yes")
 }
 
+func taskActionCommand(actionType string) string {
+	switch actionType {
+	case "git_status":
+		return "git status --short"
+	case "git_diff":
+		return "git diff --"
+	case "git_log":
+		return "git log -5 --oneline"
+	case "go_test":
+		return "go test ./..."
+	case "go_build":
+		return "go build ./..."
+	default:
+		return ""
+	}
+}
+
 func executeTaskAction(root string, action taskAction, output io.Writer) (string, error) {
 	if taskActionNeedsAllValidated(action) {
 		var args []string
