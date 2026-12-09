@@ -180,7 +180,7 @@ func TestSendChatJSONRequestsJSONMode(t *testing.T) {
 		if request.Options["temperature"] != 0 {
 			t.Errorf("temperature = %d, want 0", request.Options["temperature"])
 		}
-		_, _ = w.Write(mustJSONResponse(`{"summary":"Create a file","actions":[{"type":"create_file","path":"hello_world.go","content":"package main\\n","reason":"requested"}]}`))
+		_, _ = w.Write(mustJSONResponse(`{"summary":"Create a file","actions":[{"type":"create_file","path":"hello_world.go","content":"package main\n","reason":"requested"}]}`))
 	}))
 	defer server.Close()
 
@@ -212,20 +212,20 @@ func TestRunTaskAgentRetriesInvalidPlannerResponse(t *testing.T) {
 			_, _ = w.Write(mustJSONResponse("I will create the requested file now."))
 			return
 		}
-		_, _ = w.Write(mustJSONResponse(`{"summary":"Create hello_world.go","actions":[{"type":"create_file","path":"hello_world.go","content":"package main\\n","reason":"The user requested this file"}]}`))
+		_, _ = w.Write(mustJSONResponse(`{"summary":"Create hello_world.go","actions":[{"type":"create_file","path":"hello_world.go","content":"package main\n","reason":"The user requested this file"}]}`))
 	}))
 	defer server.Close()
 
 	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
 	var output strings.Builder
-	if err := runTaskAgent(cfg, "make a simple hello_world.go file", false, strings.NewReader("y\\ny\\n"), &output); err != nil {
+	if err := runTaskAgent(cfg, "make a simple hello_world.go file", false, strings.NewReader("y\ny\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	if requests != 2 {
 		t.Fatalf("planner requests = %d, want 2; output: %s", requests, output.String())
 	}
 	if _, err := os.Stat(filepath.Join(root, "hello_world.go")); err != nil {
-		t.Fatalf("corrected plan did not create approved file: %v\\n%s", err, output.String())
+		t.Fatalf("corrected plan did not create approved file: %v\n%s", err, output.String())
 	}
 	if !strings.Contains(output.String(), "Requesting one correction") {
 		t.Fatalf("expected correction message, got: %s", output.String())
