@@ -36,8 +36,12 @@ func TestRunAgentRetriesRejectedResponseAndAcceptsValidPatch(t *testing.T) {
 		}
 		if !got.Stream { t.Error("expected streaming request") }
 		if requests == 2 {
-			if len(got.Messages) != 4 || !strings.Contains(got.Messages[3].Content, "previous response was rejected") {
-				t.Errorf("retry did not include corrective feedback: %#v", got.Messages)
+			if len(got.Messages) != 3 || !strings.Contains(got.Messages[2].Content, "Correction:") ||
+				!strings.Contains(got.Messages[2].Content, "previous output was rejected") {
+				t.Errorf("retry did not include concise corrective feedback: %#v", got.Messages)
+			}
+			if strings.Contains(got.Messages[2].Content, "Here is an explanation") {
+				t.Error("retry unexpectedly resent the previous long response")
 			}
 		}
 		w.Header().Set("Content-Type", "application/x-ndjson")

@@ -86,3 +86,30 @@ func prioritizeAgentFiles(paths []string, task string) []string {
 	}
 	return ordered
 }
+
+func taskExplicitlyTargetsReadme(task string) bool {
+	return strings.Contains(strings.ToLower(task), "readme")
+}
+
+// diffOnlyTouchesReadme reports whether every Git diff section targets README.md.
+func diffOnlyTouchesReadme(diff string) bool {
+	seen := false
+	for _, line := range strings.Split(diff, "\n") {
+		if !strings.HasPrefix(line, "diff --git ") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 4 {
+			return false
+		}
+		oldPath := strings.TrimPrefix(fields[2], "a/")
+		newPath := strings.TrimPrefix(fields[3], "b/")
+		if !strings.EqualFold(filepath.Base(oldPath), "README.md") ||
+			!strings.EqualFold(filepath.Base(newPath), "README.md") ||
+			oldPath != "README.md" || newPath != "README.md" {
+			return false
+		}
+		seen = true
+	}
+	return seen
+}
