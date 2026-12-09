@@ -1,8 +1,8 @@
 # ZINC
 
-**A local, approval-gated coding assistant written in Go.**
+**A local, step-based and approval-gated coding assistant written in Go.**
 
-ZINC connects to [Ollama](https://ollama.com/) to chat about code and propose project changes. Its coding agent is deliberately read-only: it creates a patch proposal, validates it, and shows you the diff. **It does not change project files unless you explicitly approve that exact patch.**
+ZINC connects to [Ollama](https://ollama.com/) to chat about code, plan project tasks, and carry out supported actions through its Go runtime. The agent shows its complete plan first, asks before starting, then validates and requests approval for each action individually. **It never executes an action without your approval.**
 
 ZINC is designed to build and run in Android's Termux environment, as well as on other Go-supported platforms.
 
@@ -10,10 +10,12 @@ ZINC is designed to build and run in Android's Termux environment, as well as on
 
 - Discover models already installed in your local Ollama instance.
 - Chat with an Ollama model interactively or with a single prompt.
-- Read a bounded selection of project files and propose a focused unified Git diff.
+- Understand a task and create a structured execution plan without inventing unrelated work.
+- Create directories and files, or replace existing text files with automatic backups, after individual approval.
+- Inspect Git status, diffs, and recent commits, and run fixed Go test/build commands when --all-validated is enabled.
 - Retry an invalid agent response once, then reject it safely if it is still invalid.
 - Preview and interactively review patches, with insertions and deletions colorized in supported terminals.
-- Require an exact SHA-256 fingerprint and a clean Git working tree before applying a patch.
+- Require an exact SHA-256 fingerprint and a clean Git working tree before applying a legacy patch.
 - Keep rollback checkpoints for patches applied through ZINC.
 
 ## Requirements
@@ -118,7 +120,9 @@ Run `zinc help` at any time to see the command list.
 | `zinc provider <name>` | Change the provider setting. |
 | `zinc chat` | Start an interactive chat session. |
 | `zinc chat "<prompt>"` | Send one prompt and exit. |
-| `zinc agent "<task>"` | Analyze the current project and propose a patch. |
+| `zinc agent "<task>"` | Plan the task and ask before each supported action. |
+| `zinc agent --all-validated "<task>"` | Also allow validated Git inspection and fixed Go test/build actions; approval is still required for every action. |
+| `zinc agent --patch "<task>"` | Use the legacy read-only unified-diff proposer. |
 | `zinc patch preview <file>` | Validate and display a patch and its fingerprint. |
 | `zinc patch review <file>` | Open the interactive patch reviewer. |
 | `zinc patch apply <file> --approve <sha256>` | Apply the exact reviewed patch. |
@@ -150,29 +154,44 @@ Conversation context is kept in memory for that chat session; it is not saved as
 
 ## Coding agent
 
-Run the agent from the root of the Git project you want it to inspect:
+Run the agent from the root of the project it should work on:
 
-```sh
+~~~sh
 cd /path/to/your/project
-git status
-zinc agent "Suggest a small improvement to README.md"
-```
+zinc agent "make a folder called ref"
+~~~
 
-The agent:
+The step-based agent:
 
-1. Scans supported text files and selects a bounded project context (up to 24 files and 32 KiB total).
-2. Sends the task and context to the selected Ollama model, with streaming progress in the terminal.
-3. Requires a unified Git diff (or an explicit `NO_PATCH` response).
-4. Validates the diff for supported paths and patch safety, and checks that it applies cleanly.
-5. Retries once with concise corrective feedback if the first response is invalid.
-6. Saves a valid proposal under `.zinc/proposals/` and displays a colorized preview.
+1. Reads a bounded selection of supported project files (up to 24 files and 32 KiB total).
+2. Asks the selected Ollama model to produce a structured plan for the exact task.
+3. Requests clarification instead of inventing work when the task is ambiguous.
+4. Displays the complete plan and asks whether to begin.
+5. Validates each action, describes its exact target and effect, and asks for approval.
+6. Executes only the approved action, verifies the result, then asks about the next action.
+7. Stops the remaining plan if an action is rejected, fails, or no longer passes validation.
 
-For an explicit README task, the agent supplies only the root `README.md` as project-file context and rejects a proposal that changes another file. Hidden files and directories, Git metadata, ZINC's internal data, dependency directories, and common build-output directories are excluded from project context.
+Supported default file actions are creating a directory, creating a new text file, and replacing an existing text file. Replaced files are backed up under .zinc/action-backups/. Paths must remain inside the project; hidden paths, Git metadata, ZINC internal data, symbolic links, and binary files are protected.
 
-The agent uses a 15-minute request timeout and limits generated output to 768 tokens to keep requests manageable for smaller local models. Results still depend on the capabilities of the selected model.
+### All validated actions
 
-**Important:** generating a proposal does not apply it, execute shell commands, or otherwise modify your project files. If the model cannot produce a valid patch after its retry, ZINC rejects the response without applying changes.
+Use the optional flag to enable additional fixed operations:
 
+~~~sh
+zinc agent --all-validated "inspect the Git changes and run the Go tests"
+~~~
+
+This enables Git status, Git diff, recent Git log, go test ./..., and go build ./.... These are predefined operations, not arbitrary shell commands. **The flag does not bypass approval:** ZINC still validates and asks before every individual action. There is no free-form shell execution.
+
+### Legacy patch workflow
+
+The original diff-proposal workflow remains available:
+
+~~~sh
+zinc agent --patch "suggest a small improvement to README.md"
+~~~
+
+It creates a validated patch proposal without applying it. Use the patch review/apply commands below to review and approve that exact diff.
 ## Review and apply a patch
 
 You can review a proposal interactively:

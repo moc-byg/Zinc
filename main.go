@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.7.1"
+const version = "0.8.0"
 
 type Config struct {
 	Provider  string `json:"provider"`
@@ -262,7 +262,8 @@ func run(args []string) error {
 		fmt.Println("Usage:")
 		fmt.Println("  zinc chat                Start an interactive chat")
 		fmt.Println("  zinc chat <prompt>       Send one prompt and exit")
-		fmt.Println("  zinc agent <task>        Analyze the project and propose a validated patch (read-only)")
+		fmt.Println("  zinc agent [--all-validated] <task>  Plan and execute approved actions one at a time")
+		fmt.Println("  zinc agent --patch <task>  Use the legacy read-only patch proposer")
 		fmt.Println("  zinc patch preview <file> Validate and fingerprint a unified diff")
 		fmt.Println("  zinc patch review <file>  Open interactive patch review")
 		fmt.Println("  zinc patch apply <file> --approve <sha256>  Apply the exact reviewed diff")
@@ -284,8 +285,18 @@ func run(args []string) error {
 		prompt := strings.TrimSpace(strings.Join(args[1:], " "))
 		return runChat(cfg, os.Stdin, os.Stdout, prompt)
 	case "agent":
-		task := strings.TrimSpace(strings.Join(args[1:], " "))
-		return runAgent(cfg, task, os.Stdout)
+		agentArgs := args[1:]
+		if len(agentArgs) > 0 && agentArgs[0] == "--patch" {
+			task := strings.TrimSpace(strings.Join(agentArgs[1:], " "))
+			return runAgent(cfg, task, os.Stdout)
+		}
+		allValidated := false
+		if len(agentArgs) > 0 && agentArgs[0] == "--all-validated" {
+			allValidated = true
+			agentArgs = agentArgs[1:]
+		}
+		task := strings.TrimSpace(strings.Join(agentArgs, " "))
+		return runTaskAgent(cfg, task, allValidated, os.Stdin, os.Stdout)
 	case "patch":
 		root, err := os.Getwd()
 		if err != nil {
