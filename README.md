@@ -52,6 +52,35 @@ chmod +x "$PREFIX/bin/zinc"
 
 If you are on Linux or another Go-supported platform, install Go and Git for that platform, then run `go build -o zinc .` from the repository.
 
+### Update an existing checkout
+
+If you already cloned ZINC, switch to the latest `main` branch and pull the newest changes before rebuilding.
+
+On Linux or Ubuntu, from inside the ZINC repository:
+
+```sh
+git switch main
+git pull origin main
+go build -o /usr/local/bin/zinc .
+```
+
+On Android (Termux), use the same Git commands, then build and install into Termux's executable directory:
+
+```sh
+git switch main
+git pull origin main
+go build -o zinc .
+cp zinc "$PREFIX/bin/zinc"
+chmod +x "$PREFIX/bin/zinc"
+```
+
+Check that the rebuilt CLI is the version you expect:
+
+```sh
+zinc version
+zinc status
+```
+
 ## First-time setup
 
 Make sure Ollama is running and that it has at least one model installed. For example, if the Ollama command is available:
