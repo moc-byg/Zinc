@@ -130,10 +130,10 @@ func runAgent(cfg Config, task string, output io.Writer) error {
 		{Role: "system", Content: "You are ZINC, a careful local-first coding assistant. Analyze the supplied project and the user's task. First explain a concise implementation plan, then provide a unified Git diff in a fenced diff block. Use only modifications to existing files; do not add, delete, rename, or change file modes. Never claim that files have been changed: this mode only proposes edits. Keep changes minimal, preserve conventions, and include tests. Do not propose destructive commands, secret extraction, or changes outside the project."},
 		{Role: "user", Content: "CODING TASK:\n" + task + "\n\nPROJECT FILES (read-only context):\n" + project},
 	}
-	answer, err := sendChat(&http.Client{Timeout: 10 * time.Minute}, cfg, messages)
+	fmt.Fprintln(output, "[3/4] Receiving model output (streaming)...")
+	answer, err := sendChatStream(&http.Client{Timeout: 10 * time.Minute}, cfg, messages, output)
 	if err != nil { return err }
-	fmt.Fprintln(output, "[3/4] Processing the model response...")
-	fmt.Fprintln(output, answer)
+	fmt.Fprintln(output, "[4/4] Processing response and validating patch...")
 	diff := extractUnifiedDiff(answer)
 	if diff == "" {
 		fmt.Fprintln(output, "\n[zinc] No unified diff was found. No files were changed.")
@@ -151,7 +151,7 @@ func runAgent(cfg Config, task string, output io.Writer) error {
 	if err != nil { return fmt.Errorf("model output is not a supported patch: %w", err) }
 	proposalPath := filepath.Join(proposalDir, hash+".patch")
 	if err := os.WriteFile(proposalPath, []byte(diff), 0600); err != nil { return fmt.Errorf("save proposal: %w", err) }
-	fmt.Fprintln(output, "[4/4] Validating patch and preparing colorized preview...")
+	fmt.Fprintln(output, "[4/4] Preparing colorized patch preview...")
 	var preview strings.Builder
 	if err := runPatchPreview(root, proposalPath, &preview); err != nil {
 		fmt.Fprintf(output, "\n[zinc] Proposal saved at %s, but it did not pass validation: %v\n", filepath.ToSlash(filepath.Join(".zinc", "proposals", hash+".patch")), err)
