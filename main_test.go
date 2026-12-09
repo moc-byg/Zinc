@@ -69,3 +69,22 @@ func TestRunChatOneShot(t *testing.T) {
 		t.Fatalf("unexpected output: %q", output.String())
 	}
 }
+
+
+func TestSendChatStreamPrintsIncrementalChunks(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil { t.Fatalf("decode request: %v", err) }
+		if !got.Stream { t.Error("expected streaming request") }
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = w.Write([]byte("{\\"message\\":{\\"role\\":\\"assistant\\",\\"content\\":\\"hello \\"},\\"done\\":false}\n"))
+		_, _ = w.Write([]byte("{\\"message\\":{\\"role\\":\\"assistant\\",\\"content\\":\\"world\\"},\\"done\\":true}\n"))
+	}))
+	defer server.Close()
+	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
+	var output strings.Builder
+	answer, err := sendChatStream(server.Client(), cfg, []chatMessage{{Role:"user", Content:"hi"}}, &output)
+	if err != nil { t.Fatalf("sendChatStream: %v", err) }
+	if answer != "hello world" { t.Fatalf("answer = %q", answer) }
+	if !strings.Contains(output.String(), "hello world") { t.Fatalf("stream not displayed: %q", output.String()) }
+}
