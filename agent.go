@@ -154,7 +154,7 @@ func runAgent(cfg Config, task string, output io.Writer) error {
 			return err
 		}
 		fmt.Fprintln(output, "[4/4] Processing response and validating patch...")
-		diff, preview, validationErr := validateAgentProposal(root, task, answer)
+		diff, _, validationErr := validateAgentProposal(root, task, answer)
 		if validationErr != nil {
 			lastReason = validationErr.Error()
 			if attempt < maxAgentRetries {
@@ -173,8 +173,13 @@ func runAgent(cfg Config, task string, output io.Writer) error {
 		if err := os.WriteFile(proposalPath, []byte(diff), 0600); err != nil {
 			return fmt.Errorf("save proposal: %w", err)
 		}
+		var preview strings.Builder
+		if err := runPatchPreview(root, proposalPath, &preview); err != nil {
+			_ = os.Remove(proposalPath)
+			return fmt.Errorf("saved proposal failed final preview validation: %w", err)
+		}
 		fmt.Fprintln(output, "[preview] Showing colorized patch preview...")
-		fmt.Fprint(output, preview)
+		fmt.Fprint(output, preview.String())
 		fmt.Fprintf(output, "\n[zinc] Proposal saved: %s\n", filepath.ToSlash(filepath.Join(".zinc", "proposals", hash+".patch")))
 		fmt.Fprintln(output, "[zinc] Nothing has been applied. Review the diff, then approve its exact SHA-256 to apply.")
 		return nil
