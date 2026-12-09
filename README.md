@@ -1,100 +1,208 @@
 # ZINC
 
-A Go-based local coding assistant designed to build and run on Android through Termux.
+**A local, approval-gated coding assistant written in Go.**
+
+ZINC connects to [Ollama](https://ollama.com/) to chat about code and propose project changes. Its coding agent is deliberately read-only: it creates a patch proposal, validates it, and shows you the diff. **It does not change project files unless you explicitly approve that exact patch.**
+
+ZINC is designed to build and run in Android's Termux environment, as well as on other Go-supported platforms.
+
+## What it can do
+
+- Discover models already installed in your local Ollama instance.
+- Chat with an Ollama model interactively or with a single prompt.
+- Read a bounded selection of project files and propose a focused unified Git diff.
+- Retry an invalid agent response once, then reject it safely if it is still invalid.
+- Preview and interactively review patches, with insertions and deletions colorized in supported terminals.
+- Require an exact SHA-256 fingerprint and a clean Git working tree before applying a patch.
+- Keep rollback checkpoints for patches applied through ZINC.
 
 ## Requirements
 
-- Go 1.22 or newer
-- [Ollama](https://ollama.com/) running locally
+- Go 1.22 or newer (to build from source).
+- Git (required for patch validation and application).
+- An Ollama server reachable from the device or computer running ZINC.
+- At least one model installed in Ollama.
 
-## Build on Termux
+ZINC's default Ollama address is `http://127.0.0.1:11434`. The Ollama server must be reachable at the configured address.
+
+## Build on Android (Termux)
+
+Install the build tools:
 
 ```sh
 pkg update
 pkg install golang git
+```
+
+Clone and build ZINC:
+
+```sh
 git clone https://github.com/moc-byg/Zinc.git
 cd Zinc
 go build -o zinc .
 ./zinc help
 ```
 
-## First run
+To make the command available from anywhere in Termux:
 
-Ollama is the default provider. ZINC checks `http://127.0.0.1:11434/api/tags` and discovers models already installed in Ollama.
+```sh
+cp zinc "$PREFIX/bin/zinc"
+chmod +x "$PREFIX/bin/zinc"
+```
+
+If you are on Linux or another Go-supported platform, install Go and Git for that platform, then run `go build -o zinc .` from the repository.
+
+## First-time setup
+
+Make sure Ollama is running and that it has at least one model installed. For example, if the Ollama command is available:
+
+```sh
+ollama list
+# If needed, download a model with:
+ollama pull <model-name>
+```
+
+Then use ZINC to detect and select an installed model:
 
 ```sh
 zinc status
 zinc models
 zinc model <installed-model-name>
+zinc status
+```
+
+The selected model is saved in ZINC's configuration. ZINC defaults to the Ollama API at `http://127.0.0.1:11434`.
+
+Configuration is stored in `zinc/config.json` inside the operating system's user configuration directory. The settings include the provider, Ollama URL, and selected model.
+
+## Commands
+
+Run `zinc help` at any time to see the command list.
+
+| Command | Purpose |
+| --- | --- |
+| `zinc status` | Show ZINC version, active provider, Ollama connection, and selected model. |
+| `zinc models` | List models installed in Ollama; the selected model is marked with `*`. |
+| `zinc model` | Show the selected model. |
+| `zinc model <name>` | Select an installed Ollama model. |
+| `zinc provider` | Show the active provider. |
+| `zinc provider <name>` | Change the provider setting. |
+| `zinc chat` | Start an interactive chat session. |
+| `zinc chat "<prompt>"` | Send one prompt and exit. |
+| `zinc agent "<task>"` | Analyze the current project and propose a patch. |
+| `zinc patch preview <file>` | Validate and display a patch and its fingerprint. |
+| `zinc patch review <file>` | Open the interactive patch reviewer. |
+| `zinc patch apply <file> --approve <sha256>` | Apply the exact reviewed patch. |
+| `zinc patch revert <sha256>` | Revert a ZINC rollback checkpoint. |
+| `zinc version` | Print the ZINC version. |
+
+Changing the provider setting does not add support for another chat backend. **Ollama is currently the supported chat and agent provider.**
+
+## Chat
+
+Start a conversation:
+
+```sh
 zinc chat
 ```
 
-You can also send a single prompt:
+Or send one prompt:
 
 ```sh
 zinc chat "Explain what this Go function does"
-zinc agent "Add input validation to the configuration loader"
 ```
 
-In interactive chat, type `/clear` to reset the conversation context or `/exit` to leave. The conversation is held in memory for that chat session only.\n\n## Coding agent (preview)\n\nRun `zinc agent "<task>"` from a project directory. ZINC selects task-relevant files first (up to 24 files and 32 KiB total context), prioritizing README.md for documentation tasks, then sends that context and your task to the selected Ollama model. Agent output is limited to 768 generated tokens for small local models. Explicit README.md tasks receive only README.md as project-file context, and the validator rejects proposals that touch any other file. The corrective retry does not resend the model's previous long response, keeping the second attempt focused and smaller. It requires a fenced unified diff, validates patch safety and whether the diff applies cleanly, and retries once with corrective feedback if the model returns prose, an invalid patch, or an unrelated README-task diff. If the retry also fails, ZINC reports the reason and makes no project changes. It shows progress stages, extracts a unified diff, checks that README tasks actually target README.md, saves valid proposals under `.zinc/proposals/`, validates them, and opens a colorized preview automatically. Ollama generation has a 15-minute request limit with a specific timeout hint. Insertions appear green and deletions red when ANSI color is enabled. Hidden directories (including `.git`), build output, dependency folders, and hidden files are excluded.\n\n**The agent remains approval-gated:** generating and previewing a proposal never changes project files or executes commands. Review the displayed diff, then apply only after approving its exact SHA-256 fingerprint. For a saved proposal, use the printed path with `zinc patch apply <path> --approve <sha256>`.
+Inside interactive chat:
 
-## Interactive patch review
+- Type `/clear` to clear the conversation context.
+- Type `/exit` or `/quit` to leave.
 
-Open a Codex-style terminal review for a saved proposal:
+Conversation context is kept in memory for that chat session; it is not saved as chat history by ZINC.
+
+## Coding agent
+
+Run the agent from the root of the Git project you want it to inspect:
+
+```sh
+cd /path/to/your/project
+git status
+zinc agent "Suggest a small improvement to README.md"
+```
+
+The agent:
+
+1. Scans supported text files and selects a bounded project context (up to 24 files and 32 KiB total).
+2. Sends the task and context to the selected Ollama model, with streaming progress in the terminal.
+3. Requires a unified Git diff (or an explicit `NO_PATCH` response).
+4. Validates the diff for supported paths and patch safety, and checks that it applies cleanly.
+5. Retries once with concise corrective feedback if the first response is invalid.
+6. Saves a valid proposal under `.zinc/proposals/` and displays a colorized preview.
+
+For an explicit README task, the agent supplies only the root `README.md` as project-file context and rejects a proposal that changes another file. Hidden files and directories, Git metadata, ZINC's internal data, dependency directories, and common build-output directories are excluded from project context.
+
+The agent uses a 15-minute request timeout and limits generated output to 768 tokens to keep requests manageable for smaller local models. Results still depend on the capabilities of the selected model.
+
+**Important:** generating a proposal does not apply it, execute shell commands, or otherwise modify your project files. If the model cannot produce a valid patch after its retry, ZINC rejects the response without applying changes.
+
+## Review and apply a patch
+
+You can review a proposal interactively:
 
 ```sh
 zinc patch review .zinc/proposals/<sha256>.patch
 ```
 
-The review shows changed files, addition/deletion counts, the exact SHA-256 fingerprint, and a colorized diff. Use `v` to view the diff again, `a` to approve and apply, `r` to reject, or `q` to quit. Applying requires typing the complete fingerprint and still enforces a clean Git working tree. After applying, type `undo` to immediately roll back, or press Enter to keep the changes. A rollback checkpoint is retained and can also be reverted later with `zinc patch revert <sha256>`.
+The reviewer displays the changed files, addition/deletion counts, fingerprint, and diff. Controls:
 
-## Reviewed patch workflow
+| Key | Action |
+| --- | --- |
+| `v` | View the diff again. |
+| `a` | Start approval and application. |
+| `r` | Reject the proposal. |
+| `q` | Quit without applying. |
 
-Save a proposed unified diff as a patch file, then inspect it:
+To apply, enter the complete SHA-256 fingerprint when prompted. After application, enter `undo` to immediately revert, or press Enter to keep the changes.
+
+You can also preview and apply a patch with separate commands:
 
 ```sh
-zinc patch preview change.patch
-# or open the interactive review
-zinc patch review change.patch
+zinc patch preview .zinc/proposals/<sha256>.patch
+zinc patch apply .zinc/proposals/<sha256>.patch --approve <sha256>
 ```
 
-Preview checks the patch with `git apply --check`, displays the exact diff, and prints its SHA-256 fingerprint. Applying requires that exact fingerprint:
+The fingerprint must exactly match the patch being applied. ZINC also requires a clean Git working tree and rechecks that the patch applies before changing files.
 
-```sh
-zinc patch apply change.patch --approve <sha256>
-```
-
-Application requires a clean Git working tree. Binary changes, file additions/deletions, renames, copies, mode changes, and unsafe paths are rejected. ZINC saves a rollback patch under `.zinc/checkpoints/`.
-
-Revert an applied patch with:
+ZINC currently rejects binary patches, file additions or deletions, renames, copies, mode changes, and unsafe paths. Applying a patch saves a rollback checkpoint under `.zinc/checkpoints/`. To revert it later, run:
 
 ```sh
 zinc patch revert <sha256>
 ```
 
-Approval applies the reviewed patch only; ZINC does not execute commands suggested by the model.
+The checkpoint fingerprint is printed after a successful application.
 
-## Other commands
+## Troubleshooting
 
-```sh
-zinc model                 # Show selected model
-zinc provider              # Show active provider
-zinc provider <name>       # Change provider
-zinc provider ollama       # Re-enable Ollama discovery and chat
-zinc version
-```
+**Ollama is unavailable**
 
-Changing the provider away from `ollama` disables Ollama model discovery. Chat currently works with Ollama only; other providers are not implemented yet.
+- Confirm the Ollama server is running.
+- Confirm it is reachable at `http://127.0.0.1:11434`, ZINC's default address.
+- Check `zinc status` again.
 
-Configuration is stored in the platform's user config directory, under `zinc/config.json`.
+**No model is selected**
 
-## Current scope
+Run `zinc models`, then select one of the listed names with `zinc model <installed-model-name>`.
 
-ZINC currently provides configuration, provider selection, Ollama connectivity checks, installed-model discovery, and interactive/single-prompt Ollama chat, and a read-only coding-agent preview that gathers bounded project context and proposes changes. Validated patch application with explicit approval, interactive review, and rollback checkpoints is available.
+**The agent rejects a response**
 
-## Tests
+Small models may return explanations or sample code instead of a valid unified diff. ZINC retries once and then rejects invalid output without applying it. Try a more specific, smaller task or a model better suited to coding.
 
-Run the Go test suite and build with:
+**Patch application is blocked**
+
+Check that you are in the intended Git project, that the working tree is clean, and that you are using the exact fingerprint printed for the current patch. Review the diff again before approving.
+
+## Development
+
+Run the Go tests and build locally:
 
 ```sh
 go test ./...
@@ -103,4 +211,4 @@ go build ./...
 
 ## License
 
-AGPL-3.0. See [LICENSE](LICENSE).
+ZINC is licensed under the [GNU Affero General Public License v3.0](LICENSE).
