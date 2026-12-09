@@ -169,3 +169,22 @@ func revertPatch(root, hash string) error {
 	}
 	return nil
 }
+
+
+func writeColorizedDiff(output *strings.Builder, data []byte) {
+	color := os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+	for _, line := range strings.SplitAfter(string(data), "\n") {
+		if line == "" { continue }
+		if !color { output.WriteString(line); continue }
+		switch {
+		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+			output.WriteString(line)
+		case strings.HasPrefix(line, "+"):
+			output.WriteString("\x1b[32m" + line + "\x1b[0m")
+		case strings.HasPrefix(line, "-"):
+			output.WriteString("\x1b[31m" + line + "\x1b[0m")
+		default:
+			output.WriteString(line)
+		}
+	}
+}
