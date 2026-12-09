@@ -363,7 +363,7 @@ func taskNeedsExistingFileContext(task string) bool {
 	indicators := []string{
 		"update ", "edit ", "modify ", "rewrite ", "fix ", "refactor ",
 		"change ", "improve ", "append ", "replace ", "remove ",
-		"add to ", "add into ",
+		"add to ", "add into ", "add a test", "add a section", "add an example", "add a function", "add a method",
 	}
 	for _, indicator := range indicators {
 		if strings.Contains(task, indicator) {
