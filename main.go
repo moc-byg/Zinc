@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.5.1"
+const version = "0.6.0"
 
 type Config struct {
 	Provider  string `json:"provider"`
@@ -262,7 +262,7 @@ func run(args []string) error {
 		fmt.Println("Usage:")
 		fmt.Println("  zinc chat                Start an interactive chat")
 		fmt.Println("  zinc chat <prompt>       Send one prompt and exit")
-		fmt.Println("  zinc agent <task>        Analyze the project and propose a patch (read-only)")
+		fmt.Println("  zinc agent <task>        Analyze the project and propose a validated patch (read-only)")
 		fmt.Println("  zinc patch preview <file> Validate and fingerprint a unified diff")
 		fmt.Println("  zinc patch apply <file> --approve <sha256>  Apply the exact reviewed diff")
 		fmt.Println("  zinc patch revert <sha256> Revert a ZINC checkpoint")
