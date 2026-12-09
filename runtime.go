@@ -194,6 +194,29 @@ func validateTaskActionState(root string, action taskAction) error {
 	return nil
 }
 
+func taskActionStateFingerprint(root string, action taskAction) (string, error) {
+	if action.Type == "create_directory" || action.Type == "create_file" {
+		return "absent:" + action.Type, nil
+	}
+	if action.Type != "replace_file" {
+		return action.Type, nil
+	}
+	target, err := safeTaskPath(root, action.Path)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(append([]byte(fmt.Sprintf("%s:%o\x00", action.Path, info.Mode().Perm())), data...))
+	return hex.EncodeToString(sum[:]), nil
+}
+
 func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, output io.Writer) error {
 	if strings.TrimSpace(task) == "" {
 		return errors.New("usage: zinc agent [--all-validated] <task>")
@@ -274,6 +297,14 @@ func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, o
 			fmt.Fprintf(output, "Validation failed: %v\nStopping; no further actions will run.\n", err)
 			return nil
 		}
+		stateFingerprint, err := taskActionStateFingerprint(root, action)
+		if err != nil {
+			fmt.Fprintf(output, "Could not fingerprint action state: %v\nStopping.\n", err)
+			return nil
+		}
+		if action.Type == "replace_file" {
+			fmt.Fprintf(output, "Existing file state SHA-256: %s\n", stateFingerprint)
+		}
 		fmt.Fprint(output, "Approve this exact action? [y/N]: ")
 		decision, readErr := readReviewLine(reader)
 		if readErr != nil && readErr != io.EOF {
@@ -285,6 +316,11 @@ func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, o
 		}
 		if err := validateTaskActionState(root, action); err != nil {
 			fmt.Fprintf(output, "Action changed after approval; rejected: %v\n", err)
+			return nil
+		}
+		currentFingerprint, err := taskActionStateFingerprint(root, action)
+		if err != nil || currentFingerprint != stateFingerprint {
+			fmt.Fprintln(output, "Action state changed after it was displayed; approval is no longer valid. Stopping.")
 			return nil
 		}
 		result, err := executeTaskAction(root, action, output)
