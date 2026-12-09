@@ -121,11 +121,7 @@ func validateAgentProposal(root, task, answer string) (string, string, error) {
 	if taskExplicitlyTargetsReadme(task) && !diffOnlyTouchesReadme(diff) {
 		return "", "", fmt.Errorf("README.md-only task proposal touched another file; only README.md is allowed")
 	}
-	proposalDir := filepath.Join(root, ".zinc", "proposals")
-	if err := os.MkdirAll(proposalDir, 0700); err != nil {
-		return "", "", fmt.Errorf("create proposal directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(proposalDir, "validate-*.patch")
+	tmp, err := os.CreateTemp("", "zinc-validate-*.patch")
 	if err != nil { return "", "", fmt.Errorf("create temporary patch: %w", err) }
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
