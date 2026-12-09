@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -138,4 +137,3 @@ func runInteractivePatchReview(root, patchPath string, input io.Reader, output i
 	}
 }
 
-var _ = os.Stdin
