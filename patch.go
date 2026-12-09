@@ -115,8 +115,7 @@ func runPatchPreview(root, patchPath string, output *strings.Builder) error {
 	fmt.Fprintf(output, "Patch size: %d bytes\n", len(data))
 	fmt.Fprintln(output, "Validation: passed (git apply --check)")
 	fmt.Fprintln(output, "\n--- Reviewed diff ---")
-	output.Write(data)
-	if !strings.HasSuffix(string(data), "\n") { output.WriteByte('\n') }
+	writeColorizedDiff(output, data)
 	fmt.Fprintln(output, "\nTo apply this exact diff, run:")
 	fmt.Fprintf(output, "  zinc patch apply %s --approve %s\n", patchPath, hash)
 	return nil
