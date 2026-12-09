@@ -68,8 +68,14 @@ func validateTaskActionShape(action taskAction) error {
 		if strings.TrimSpace(action.Path) == "" {
 			return errors.New("a project-relative path is required")
 		}
+		if action.Type == "create_directory" && action.Content != "" {
+			return errors.New("create_directory does not accept file content")
+		}
 		if action.Type != "create_directory" && len(action.Content) > maxTaskFileBytes {
 			return fmt.Errorf("file content exceeds the %d-byte limit", maxTaskFileBytes)
+		}
+		if action.Type != "create_directory" && strings.IndexByte(action.Content, 0) >= 0 {
+			return errors.New("binary file content is not supported")
 		}
 	case "git_status", "git_diff", "git_log", "go_test", "go_build":
 		if action.Path != "" || action.Content != "" {
