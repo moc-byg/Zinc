@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -34,5 +36,40 @@ func TestDiffTouchesReadme(t *testing.T) {
 	}
 	if strings.Contains(diff, "agent.go") {
 		t.Fatal("test fixture unexpectedly mentions agent.go")
+	}
+}
+
+func TestExplicitReadmeTaskDetection(t *testing.T) {
+	if !taskExplicitlyTargetsReadme("Suggest a small improvement to README.md") {
+		t.Fatal("expected explicit README task")
+	}
+	if taskExplicitlyTargetsReadme("Improve the documentation") {
+		t.Fatal("generic documentation task should not be classified as README-only")
+	}
+}
+
+func TestReadmeOnlyContextAndDiffValidation(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("# Project\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "agent.go"), []byte("package main\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	context, err := collectProjectContextForTask(root, "Suggest a small improvement to README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(context, "FILE: README.md") || strings.Contains(context, "agent.go") {
+		t.Fatalf("README task received unrelated context: %s", context)
+	}
+
+	readmeDiff := "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-old\n+new\n"
+	if !diffOnlyTouchesReadme(readmeDiff) {
+		t.Fatal("README-only diff should pass")
+	}
+	mixedDiff := readmeDiff + "diff --git a/agent.go b/agent.go\n--- a/agent.go\n+++ b/agent.go\n@@ -1 +1 @@\n-old\n+new\n"
+	if diffOnlyTouchesReadme(mixedDiff) {
+		t.Fatal("mixed-file diff must be rejected")
 	}
 }
