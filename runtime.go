@@ -248,17 +248,17 @@ func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, o
 	for i, action := range plan.Actions {
 		fmt.Fprintf(output, "\nAction %d of %d: %s\n", i+1, len(plan.Actions), action.Type)
 		if action.Path != "" {
-			fmt.Fprintf(output, "Target: %s\\n", action.Path)
+			fmt.Fprintf(output, "Target: %s\n", action.Path)
 		}
 		if command := taskActionCommand(action.Type); command != "" {
-			fmt.Fprintf(output, "Exact command: %s\\n", command)
+			fmt.Fprintf(output, "Exact command: %s\n", command)
 		}
-		fmt.Fprintf(output, "Reason: %s\\n", action.Reason)
+		fmt.Fprintf(output, "Reason: %s\n", action.Reason)
 		if action.Type == "create_file" || action.Type == "replace_file" {
 			fmt.Fprintln(output, "Exact content to be written:")
 			fmt.Fprintln(output, "----- BEGIN CONTENT -----")
 			_, _ = io.WriteString(output, action.Content)
-			if !strings.HasSuffix(action.Content, "\\n") {
+			if !strings.HasSuffix(action.Content, "\n") {
 				fmt.Fprintln(output)
 			}
 			fmt.Fprintln(output, "----- END CONTENT -----")
