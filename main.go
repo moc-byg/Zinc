@@ -37,6 +37,7 @@ type chatRequest struct {
 	Model    string         `json:"model"`
 	Messages []chatMessage  `json:"messages"`
 	Stream   bool           `json:"stream"`
+	Format   string         `json:"format,omitempty"`
 	Options  map[string]int `json:"options,omitempty"`
 }
 
@@ -121,13 +122,24 @@ func installedModels(cfg Config) ([]string, error) {
 }
 
 func sendChat(client *http.Client, cfg Config, messages []chatMessage) (string, error) {
+	return sendChatWithFormat(client, cfg, messages, "", nil)
+}
+
+func sendChatJSON(client *http.Client, cfg Config, messages []chatMessage) (string, error) {
+	return sendChatWithFormat(client, cfg, messages, "json", map[string]int{
+		"num_predict": 1024,
+		"temperature": 0,
+	})
+}
+
+func sendChatWithFormat(client *http.Client, cfg Config, messages []chatMessage, format string, options map[string]int) (string, error) {
 	if cfg.Provider != "ollama" {
 		return "", fmt.Errorf("chat is not supported for provider %q yet; switch back with 'zinc provider ollama'", cfg.Provider)
 	}
 	if strings.TrimSpace(cfg.Model) == "" {
 		return "", errors.New("no model selected; run 'zinc models' and then 'zinc model <name>'")
 	}
-	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: false}
+	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: false, Format: format, Options: options}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("encode chat request: %w", err)
