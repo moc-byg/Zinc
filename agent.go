@@ -180,7 +180,11 @@ func runAgent(cfg Config, task string, output io.Writer) error {
 		}
 		_, hash, err := validateDiffForHash(diff)
 		if err != nil { return err }
-		proposalPath := filepath.Join(root, ".zinc", "proposals", hash+".patch")
+		proposalDir := filepath.Join(root, ".zinc", "proposals")
+		if err := os.MkdirAll(proposalDir, 0700); err != nil {
+			return fmt.Errorf("create proposal directory: %w", err)
+		}
+		proposalPath := filepath.Join(proposalDir, hash+".patch")
 		if err := os.WriteFile(proposalPath, []byte(diff), 0600); err != nil {
 			return fmt.Errorf("save proposal: %w", err)
 		}
