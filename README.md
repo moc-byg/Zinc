@@ -1,8 +1,8 @@
 # ZINC
 
-**A local, approval-gated coding assistant written in Go.**
+**A local, step-based and approval-gated coding assistant written in Go.**
 
-ZINC connects to [Ollama](https://ollama.com/) to chat about code and propose project changes. Its coding agent is deliberately read-only: it creates a patch proposal, validates it, and shows you the diff. **It does not change project files unless you explicitly approve that exact patch.**
+ZINC connects to [Ollama](https://ollama.com/) to chat about code, plan project tasks, and carry out supported actions through its Go runtime. The agent shows its complete plan first, asks before starting, then validates and requests approval for each action individually. **It never executes an action without your approval.**
 
 ZINC is designed to build and run in Android's Termux environment, as well as on other Go-supported platforms.
 
@@ -10,10 +10,12 @@ ZINC is designed to build and run in Android's Termux environment, as well as on
 
 - Discover models already installed in your local Ollama instance.
 - Chat with an Ollama model interactively or with a single prompt.
-- Read a bounded selection of project files and propose a focused unified Git diff.
+- Understand a task and create a structured execution plan without inventing unrelated work.
+- Create directories and files, or replace existing text files with automatic backups, after individual approval.
+- Inspect Git status, diffs, and recent commits, and run fixed Go test/build commands when --all-validated is enabled.
 - Retry an invalid agent response once, then reject it safely if it is still invalid.
 - Preview and interactively review patches, with insertions and deletions colorized in supported terminals.
-- Require an exact SHA-256 fingerprint and a clean Git working tree before applying a patch.
+- Require an exact SHA-256 fingerprint and a clean Git working tree before applying a legacy patch.
 - Keep rollback checkpoints for patches applied through ZINC.
 
 ## Requirements
