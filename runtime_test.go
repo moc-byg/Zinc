@@ -150,3 +150,16 @@ func TestValidateTaskActionShapeRejectsUnexpectedAndBinaryContent(t *testing.T) 
 		}
 	}
 }
+
+func TestTaskActionStateFingerprintChangesWhenTargetChanges(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "README.md")
+	if err := os.WriteFile(path, []byte("before"), 0600); err != nil { t.Fatal(err) }
+	action := taskAction{Type:"replace_file", Path:"README.md", Content:"after", Reason:"update"}
+	first, err := taskActionStateFingerprint(root, action)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, []byte("changed externally"), 0600); err != nil { t.Fatal(err) }
+	second, err := taskActionStateFingerprint(root, action)
+	if err != nil { t.Fatal(err) }
+	if first == second { t.Fatal("expected file-state fingerprint to change") }
+}
