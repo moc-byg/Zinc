@@ -132,3 +132,9 @@ func TestGitReadActionUsesFixedArguments(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if !strings.Contains(result, "git status --short completed successfully") { t.Fatalf("unexpected result: %s", result) }
 }
+
+func mustJSONResponse(content string) []byte {
+	data, err := json.Marshal(chatResponse{Message: chatMessage{Role: "assistant", Content: content}})
+	if err != nil { panic(err) }
+	return data
+}
