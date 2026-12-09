@@ -295,6 +295,11 @@ func run(args []string) error {
 			return errors.New("usage: zinc patch preview <file> | review <file> | apply <file> --approve <sha256> | revert <sha256>")
 		}
 		switch args[1] {
+		case "review":
+			if len(args) != 3 {
+				return errors.New("usage: zinc patch review <file>")
+			}
+			return runInteractivePatchReview(root, args[2], os.Stdin, os.Stdout)
 		case "preview":
 			if len(args) != 3 {
 				return errors.New("usage: zinc patch preview <file>")
