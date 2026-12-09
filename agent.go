@@ -151,7 +151,7 @@ func runAgent(cfg Config, task string, output io.Writer) error {
 	if err != nil { return fmt.Errorf("model output is not a supported patch: %w", err) }
 	proposalPath := filepath.Join(proposalDir, hash+".patch")
 	if err := os.WriteFile(proposalPath, []byte(diff), 0600); err != nil { return fmt.Errorf("save proposal: %w", err) }
-	fmt.Fprintln(output, "[4/4] Preparing colorized patch preview...")
+	fmt.Fprintln(output, "[preview] Showing colorized patch preview...")
 	var preview strings.Builder
 	if err := runPatchPreview(root, proposalPath, &preview); err != nil {
 		fmt.Fprintf(output, "\n[zinc] Proposal saved at %s, but it did not pass validation: %v\n", filepath.ToSlash(filepath.Join(".zinc", "proposals", hash+".patch")), err)
