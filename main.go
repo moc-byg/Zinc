@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
+const version = "0.3.0"
 
 type Config struct {
 	Provider  string `json:"provider"`
@@ -23,6 +26,22 @@ type tagsResponse struct {
 	Models []struct {
 		Name string `json:"name"`
 	} `json:"models"`
+}
+
+type chatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type chatRequest struct {
+	Model    string        `json:"model"`
+	Messages []chatMessage `json:"messages"`
+	Stream   bool          `json:"stream"`
+}
+
+type chatResponse struct {
+	Message chatMessage `json:"message"`
+	Error   string      `json:"error"`
 }
 
 func configPath() (string, error) {
@@ -100,27 +119,129 @@ func installedModels(cfg Config) ([]string, error) {
 	return models, nil
 }
 
+func sendChat(client *http.Client, cfg Config, messages []chatMessage) (string, error) {
+	if cfg.Provider != "ollama" {
+		return "", fmt.Errorf("chat is not supported for provider %q yet; switch back with 'zinc provider ollama'", cfg.Provider)
+	}
+	if strings.TrimSpace(cfg.Model) == "" {
+		return "", errors.New("no model selected; run 'zinc models' and then 'zinc model <name>'")
+	}
+	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: false}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("encode chat request: %w", err)
+	}
+	url := strings.TrimRight(cfg.OllamaURL, "/") + "/api/chat"
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("cannot reach Ollama at %s: %w", cfg.OllamaURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if len(detail) > 0 {
+			var apiErr chatResponse
+			if json.Unmarshal(detail, &apiErr) == nil && apiErr.Error != "" {
+				return "", fmt.Errorf("Ollama: %s", apiErr.Error)
+			}
+			return "", fmt.Errorf("Ollama returned %s: %s", resp.Status, strings.TrimSpace(string(detail)))
+		}
+		return "", fmt.Errorf("Ollama returned %s", resp.Status)
+	}
+	var result chatResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", fmt.Errorf("decode Ollama chat response: %w", err)
+	}
+	if result.Error != "" {
+		return "", fmt.Errorf("Ollama: %s", result.Error)
+	}
+	if strings.TrimSpace(result.Message.Content) == "" {
+		return "", errors.New("Ollama returned an empty response")
+	}
+	return result.Message.Content, nil
+}
+
+func runChat(cfg Config, input io.Reader, output io.Writer, initialPrompt string) error {
+	client := &http.Client{Timeout: 10 * time.Minute}
+	messages := make([]chatMessage, 0, 8)
+	if initialPrompt != "" {
+		messages = append(messages, chatMessage{Role: "user", Content: initialPrompt})
+		answer, err := sendChat(client, cfg, messages)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(output, answer)
+		return nil
+	}
+
+	fmt.Fprintf(output, "ZINC chat · %s · type /exit to leave, /clear to reset context\n", cfg.Model)
+	scanner := bufio.NewScanner(input)
+	scanner.Buffer(make([]byte, 4096), 1024*1024)
+	for {
+		fmt.Fprint(output, "\nYou> ")
+		if !scanner.Scan() {
+			break
+		}
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		switch line {
+		case "/exit", "/quit":
+			return nil
+		case "/clear":
+			messages = messages[:0]
+			fmt.Fprintln(output, "Conversation context cleared.")
+			continue
+		}
+		messages = append(messages, chatMessage{Role: "user", Content: line})
+		answer, err := sendChat(client, cfg, messages)
+		if err != nil {
+			messages = messages[:len(messages)-1]
+			fmt.Fprintf(output, "zinc: %v\n", err)
+			continue
+		}
+		messages = append(messages, chatMessage{Role: "assistant", Content: answer})
+		fmt.Fprintf(output, "\nZINC> %s\n", answer)
+	}
+	return scanner.Err()
+}
+
 func run(args []string) error {
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
 	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		fmt.Printf("ZINC %s — local coding assistant foundation\n\n", version)
+		fmt.Printf("ZINC %s — local coding assistant\n\n", version)
 		fmt.Println("Usage:")
-		fmt.Println("  zinc status             Show provider and Ollama availability")
-		fmt.Println("  zinc models             Detect models installed in Ollama")
-		fmt.Println("  zinc model              Show selected model")
-		fmt.Println("  zinc model <name>       Select an installed Ollama model")
-		fmt.Println("  zinc provider           Show active provider")
-		fmt.Println("  zinc provider <name>    Change provider (Ollama discovery turns off)")
-		fmt.Println("  zinc version            Print version")
+		fmt.Println("  zinc chat                Start an interactive chat")
+		fmt.Println("  zinc chat <prompt>       Send one prompt and exit")
+		fmt.Println("  zinc agent <task>        Analyze the project and propose a patch (read-only)")
+		fmt.Println("  zinc status              Show provider and Ollama availability")
+		fmt.Println("  zinc models              Detect models installed in Ollama")
+		fmt.Println("  zinc model               Show selected model")
+		fmt.Println("  zinc model <name>        Select an installed Ollama model")
+		fmt.Println("  zinc provider            Show active provider")
+		fmt.Println("  zinc provider <name>     Change provider")
+		fmt.Println("  zinc version             Print version")
 		return nil
 	}
 
 	switch args[0] {
 	case "version", "--version", "-v":
 		fmt.Println(version)
+	case "chat":
+		prompt := strings.TrimSpace(strings.Join(args[1:], " "))
+		return runChat(cfg, os.Stdin, os.Stdout, prompt)
+	case "agent":
+		task := strings.TrimSpace(strings.Join(args[1:], " "))
+		return runAgent(cfg, task, os.Stdout)
 	case "provider":
 		if len(args) == 1 {
 			fmt.Println(cfg.Provider)
@@ -133,7 +254,11 @@ func run(args []string) error {
 		if err := saveConfig(cfg); err != nil {
 			return err
 		}
-		fmt.Printf("Provider set to %s. Ollama model discovery is %s.\n", cfg.Provider, map[bool]string{true: "enabled", false: "disabled"}[cfg.Provider == "ollama"])
+		state := "disabled"
+		if cfg.Provider == "ollama" {
+			state = "enabled"
+		}
+		fmt.Printf("Provider set to %s. Ollama model discovery is %s.\n", cfg.Provider, state)
 	case "model":
 		if len(args) == 1 {
 			if cfg.Model == "" {
@@ -147,7 +272,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		wanted := strings.TrimSpace(args[1])
+		wanted := strings.TrimSpace(strings.Join(args[1:], " "))
 		for _, name := range models {
 			if name == wanted {
 				cfg.Model = wanted
