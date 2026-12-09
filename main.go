@@ -37,6 +37,7 @@ type chatRequest struct {
 	Model    string         `json:"model"`
 	Messages []chatMessage  `json:"messages"`
 	Stream   bool           `json:"stream"`
+	Format   string         `json:"format,omitempty"`
 	Options  map[string]int `json:"options,omitempty"`
 }
 
@@ -118,6 +119,34 @@ func installedModels(cfg Config) ([]string, error) {
 		}
 	}
 	return models, nil
+}
+
+func sendChatJSON(client *http.Client, cfg Config, messages []chatMessage, maxTokens int) (string, error) {
+	if cfg.Provider != "ollama" {
+		return "", fmt.Errorf("task planning is not supported for provider %q", cfg.Provider)
+	}
+	if strings.TrimSpace(cfg.Model) == "" {
+		return "", errors.New("no model selected; run 'zinc models' and then 'zinc model <name>'")
+	}
+	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: false, Format: "json", Options: map[string]int{"num_predict": maxTokens}}
+	body, err := json.Marshal(payload)
+	if err != nil { return "", fmt.Errorf("encode task-plan request: %w", err) }
+	url := strings.TrimRight(cfg.OllamaURL, "/") + "/api/chat"
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil { return "", err }
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil { return "", fmt.Errorf("cannot reach Ollama at %s: %w", cfg.OllamaURL, err) }
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", fmt.Errorf("Ollama returned %s: %s", resp.Status, strings.TrimSpace(string(detail)))
+	}
+	var result chatResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil { return "", fmt.Errorf("decode Ollama task-plan response: %w", err) }
+	if result.Error != "" { return "", fmt.Errorf("Ollama: %s", result.Error) }
+	if strings.TrimSpace(result.Message.Content) == "" { return "", errors.New("Ollama returned an empty task-plan response") }
+	return result.Message.Content, nil
 }
 
 func sendChat(client *http.Client, cfg Config, messages []chatMessage) (string, error) {
