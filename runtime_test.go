@@ -163,3 +163,24 @@ func TestTaskActionStateFingerprintChangesWhenTargetChanges(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if first == second { t.Fatal("expected file-state fingerprint to change") }
 }
+
+func TestSendChatJSONRequestsConstrainedJSON(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil { t.Fatal(err) }
+		if request.Format != "json" { t.Errorf("format = %q, want json", request.Format) }
+		if request.Options["num_predict"] != 512 { t.Errorf("num_predict = %d, want 512", request.Options["num_predict"]) }
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(mustJSONResponse(`{"summary":"Create hello world","actions":[{"type":"create_file","path":"hello_world.go","content":"package main","reason":"requested"}]}`))
+	}))
+	defer server.Close()
+	cfg := Config{Provider:"ollama", OllamaURL:server.URL, Model:"test-model"}
+	got, err := sendChatJSON(server.Client(), cfg, []chatMessage{{Role:"user", Content:"make hello world"}}, 512)
+	if err != nil { t.Fatal(err) }
+	if _, err := decodeTaskPlan(got); err != nil { t.Fatalf("constrained response did not decode: %v", err) }
+}
+
+func TestDecodeTaskPlanRejectsActionsAlongsideClarification(t *testing.T) {
+	_, err := decodeTaskPlan(`{"summary":"ambiguous","needs_clarification":"Which file?","actions":[{"type":"create_directory","path":"ref","reason":"guess"}]}`)
+	if err == nil { t.Fatal("expected clarification with actions to be rejected") }
+}
