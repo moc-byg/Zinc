@@ -245,7 +245,7 @@ func TestTaskNeedsExistingFileContext(t *testing.T) {
 		{task: "make a folder called ref", want: false},
 		{task: "update README.md with build instructions", want: true},
 		{task: "fix the bug in main.go", want: true},
-		{task: "add a test to runtime_test.go", want: false},
+		{task: "add a test to runtime_test.go", want: true},
 	}
 	for _, test := range cases {
 		if got := taskNeedsExistingFileContext(test.task); got != test.want {
