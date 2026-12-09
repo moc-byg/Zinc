@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.5.0"
+const version = "0.5.1"
 
 type Config struct {
 	Provider  string `json:"provider"`
@@ -34,9 +34,10 @@ type chatMessage struct {
 }
 
 type chatRequest struct {
-	Model    string        `json:"model"`
-	Messages []chatMessage `json:"messages"`
-	Stream   bool          `json:"stream"`
+	Model    string         `json:"model"`
+	Messages []chatMessage  `json:"messages"`
+	Stream   bool           `json:"stream"`
+	Options  map[string]int `json:"options,omitempty"`
 }
 
 type chatResponse struct {
@@ -173,7 +174,7 @@ func sendChatStream(client *http.Client, cfg Config, messages []chatMessage, out
 	if strings.TrimSpace(cfg.Model) == "" {
 		return "", errors.New("no model selected; run 'zinc models' and then 'zinc model <name>'")
 	}
-	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: true}
+	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: true, Options: map[string]int{"num_predict": 1536}}
 	body, err := json.Marshal(payload)
 	if err != nil { return "", fmt.Errorf("encode chat request: %w", err) }
 	url := strings.TrimRight(cfg.OllamaURL, "/") + "/api/chat"
