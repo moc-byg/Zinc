@@ -196,6 +196,9 @@ func TestSendChatJSONRequestsJSONMode(t *testing.T) {
 
 func TestRunTaskAgentRetriesInvalidPlannerResponse(t *testing.T) {
 	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("test project"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	oldWD, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
