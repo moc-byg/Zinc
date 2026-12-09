@@ -234,3 +234,22 @@ func TestRunTaskAgentRetriesInvalidPlannerResponse(t *testing.T) {
 		t.Fatalf("expected correction message, got: %s", output.String())
 	}
 }
+
+
+func TestTaskNeedsExistingFileContext(t *testing.T) {
+	cases := []struct {
+		task string
+		want bool
+	}{
+		{task: "make a simple hello_world.go file", want: false},
+		{task: "make a folder called ref", want: false},
+		{task: "update README.md with build instructions", want: true},
+		{task: "fix the bug in main.go", want: true},
+		{task: "add a test to runtime_test.go", want: false},
+	}
+	for _, test := range cases {
+		if got := taskNeedsExistingFileContext(test.task); got != test.want {
+			t.Errorf("taskNeedsExistingFileContext(%q) = %v, want %v", test.task, got, test.want)
+		}
+	}
+}
