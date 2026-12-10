@@ -367,7 +367,7 @@ func TestRunTaskAgentReconsidersUnnecessaryProjectContextClarification(t *testin
 				Actions: []taskAction{{
 					Type: "create_file",
 					Path: "hello.c",
-					Content: "#include <stdio.h>\\n\\nint main(void) {\\n    printf(\\"Hello, world!\\\\n\\");\\n    return 0;\\n}\\n",
+					Content: "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello, world!\\n\");\n    return 0;\n}\n",
 					Reason: "The user requested a new C program that displays Hello World in the terminal.",
 				}},
 			}
