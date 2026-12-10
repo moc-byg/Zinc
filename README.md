@@ -121,6 +121,8 @@ Run `zinc help` at any time to see the command list.
 | `zinc chat` | Start an interactive chat session. |
 | `zinc chat "<prompt>"` | Send one prompt and exit. |
 | `zinc agent "<task>"` | Plan the task and ask before each supported action. |
+| `zinc agent` | Enter a multi-line task interactively; finish with `.done`. |
+| `zinc agent --all-validated` | Enter a multi-line task with validated Git/Go actions enabled. |
 | `zinc agent --all-validated "<task>"` | Also allow validated Git inspection and fixed Go test/build actions; approval is still required for every action. |
 | `zinc agent --patch "<task>"` | Use the legacy read-only unified-diff proposer. |
 | `zinc patch preview <file>` | Validate and display a patch and its fingerprint. |
@@ -160,6 +162,16 @@ Run the agent from the root of the project it should work on:
 cd /path/to/your/project
 zinc agent "make a folder called ref"
 ~~~
+
+For terminals or operating systems where entering a long quoted command is awkward, start the agent without a task argument:
+
+~~~sh
+zinc agent
+~~~
+
+Enter the task over multiple lines. Finish by typing `.done` on its own line; type `/cancel` to cancel. The same mode works with `zinc agent --all-validated`. Existing one-line task commands continue to work.
+
+For example, a simple request such as `make a single hello.go file` uses a minimal Go Hello World starter template instead of asking what the file is for. ZINC still displays the exact file contents and requires the usual plan and per-action approvals.
 
 The step-based agent:
 
