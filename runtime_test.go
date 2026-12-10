@@ -163,3 +163,93 @@ func TestTaskActionStateFingerprintChangesWhenTargetChanges(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if first == second { t.Fatal("expected file-state fingerprint to change") }
 }
+
+
+func TestSendChatJSONRequestsJSONMode(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatalf("decode request: %v", err)
+		}
+		if request.Format != "json" {
+			t.Errorf("format = %q, want json", request.Format)
+		}
+		if request.Options["num_predict"] != 1024 {
+			t.Errorf("num_predict = %d, want 1024", request.Options["num_predict"])
+		}
+		if request.Options["temperature"] != 0 {
+			t.Errorf("temperature = %d, want 0", request.Options["temperature"])
+		}
+		_, _ = w.Write(mustJSONResponse(`{"summary":"Create a file","actions":[{"type":"create_file","path":"hello_world.go","content":"package main\n","reason":"requested"}]}`))
+	}))
+	defer server.Close()
+
+	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
+	answer, err := sendChatJSON(server.Client(), cfg, []chatMessage{{Role: "user", Content: "create a file"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeTaskPlan(answer); err != nil {
+		t.Fatalf("JSON-mode response was not a valid plan: %v", err)
+	}
+}
+
+func TestRunTaskAgentRetriesInvalidPlannerResponse(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("test project"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(oldWD)
+
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if requests == 1 {
+			_, _ = w.Write(mustJSONResponse("I will create the requested file now."))
+			return
+		}
+		_, _ = w.Write(mustJSONResponse(`{"summary":"Create hello_world.go","actions":[{"type":"create_file","path":"hello_world.go","content":"package main\n","reason":"The user requested this file"}]}`))
+	}))
+	defer server.Close()
+
+	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
+	var output strings.Builder
+	if err := runTaskAgent(cfg, "make a simple hello_world.go file", false, strings.NewReader("y\ny\n"), &output); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 2 {
+		t.Fatalf("planner requests = %d, want 2; output: %s", requests, output.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "hello_world.go")); err != nil {
+		t.Fatalf("corrected plan did not create approved file: %v\n%s", err, output.String())
+	}
+	if !strings.Contains(output.String(), "Requesting one correction") {
+		t.Fatalf("expected correction message, got: %s", output.String())
+	}
+}
+
+
+func TestTaskNeedsExistingFileContext(t *testing.T) {
+	cases := []struct {
+		task string
+		want bool
+	}{
+		{task: "make a simple hello_world.go file", want: false},
+		{task: "make a folder called ref", want: false},
+		{task: "update README.md with build instructions", want: true},
+		{task: "fix the bug in main.go", want: true},
+		{task: "add a test to runtime_test.go", want: true},
+	}
+	for _, test := range cases {
+		if got := taskNeedsExistingFileContext(test.task); got != test.want {
+			t.Errorf("taskNeedsExistingFileContext(%q) = %v, want %v", test.task, got, test.want)
+		}
+	}
+}
