@@ -345,3 +345,45 @@ func TestRunTaskAgentCreatesSimpleGoFileWithoutModelCall(t *testing.T) {
 		t.Fatalf("expected normal approval and verification flow, got: %s", output.String())
 	}
 }
+
+
+func TestRunTaskAgentReconsidersUnnecessaryProjectContextClarification(t *testing.T) {
+	root := t.TempDir()
+	oldWD, err := os.Getwd()
+	if err != nil { t.Fatal(err) }
+	if err := os.Chdir(root); err != nil { t.Fatal(err) }
+	defer os.Chdir(oldWD)
+
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		switch requests {
+		case 1:
+			_, _ = w.Write(mustJSONResponse(`{"needs_clarification":"Please provide project context","actions":[]}`))
+		case 2:
+			_, _ = w.Write(mustJSONResponse(`{"summary":"Create a C Hello World program","actions":[{"type":"create_file","path":"hello.c","content":"#include <stdio.h>\\n\\nint main(void) {\\n    printf(\\"Hello, world!\\\\n\\");\\n    return 0;\\n}\\n","reason":"The user requested a new C program that displays Hello World in the terminal."}]}`))
+		default:
+			t.Errorf("unexpected planner request %d", requests)
+			_, _ = w.Write(mustJSONResponse(`{}`))
+		}
+	}))
+	defer server.Close()
+
+	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
+	var output strings.Builder
+	task := "create a file and name it hello.c\nprogram it to display hello world in terminal"
+	if err := runTaskAgent(cfg, task, false, strings.NewReader("y\\ny\\n"), &output); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 2 { t.Fatalf("planner requests = %d, want 2; output: %s", requests, output.String()) }
+	data, err := os.ReadFile(filepath.Join(root, "hello.c"))
+	if err != nil { t.Fatalf("reconsidered plan did not create approved file: %v\\n%s", err, output.String()) }
+	if !strings.Contains(string(data), "printf") || !strings.Contains(string(data), "Hello, world!") {
+		t.Fatalf("unexpected generated C source: %s", data)
+	}
+	if !strings.Contains(output.String(), "Checking whether clarification is actually necessary") ||
+		!strings.Contains(output.String(), "Approve this exact action?") ||
+		!strings.Contains(output.String(), "Verified:") {
+		t.Fatalf("expected reconsideration, approval, and verification flow: %s", output.String())
+	}
+}
