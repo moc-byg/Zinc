@@ -362,7 +362,7 @@ func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, o
 		// Ask the planner to reassess whether its question is genuinely blocking;
 		// keep the clarification if the task still lacks an essential detail.
 		fmt.Fprintln(output, "[planner] Checking whether clarification is actually necessary...")
-		reconsiderPrompt := "Reassess your clarification for this exact task. A lack of existing project context is NOT a reason to ask for context when the user requested a self-contained new file. If the task states the file's purpose or expected behavior, infer conventional implementation details and produce the complete create_file action. Do not invent unrelated features. Ask a question only if a specific essential decision cannot reasonably be inferred and blocks a safe, useful plan. If the task edits existing files, do not invent their contents. Return JSON only using the same task-plan schema. Original task: " + task + "\\nYour proposed clarification: " + plan.NeedsClarification
+		reconsiderPrompt := "Reassess your clarification for this exact task. A lack of existing project context is NOT a reason to ask for context when the user requested a self-contained new file. If the task states the file's purpose or expected behavior, infer conventional implementation details and produce the complete create_file action. Do not invent unrelated features. Ask a question only if a specific essential decision cannot reasonably be inferred and blocks a safe, useful plan. If the task edits existing files, do not invent their contents. Return JSON only using the same task-plan schema. Original task: " + task + "\nYour proposed clarification: " + plan.NeedsClarification
 		revised, reviseErr := sendChatJSON(client, cfg, []chatMessage{
 			{Role: "system", Content: "You are reviewing a task plan for unnecessary clarification. Reason carefully about whether the user's request is already actionable. Return one valid JSON task plan only."},
 			{Role: "user", Content: reconsiderPrompt},
@@ -371,14 +371,14 @@ func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, o
 			if revisedPlan, decodeErr := decodeTaskPlan(revised); decodeErr == nil {
 				plan = revisedPlan
 			} else {
-				fmt.Fprintf(output, "[planner] Clarification review was invalid; keeping the original question. (%v)\\n", decodeErr)
+				fmt.Fprintf(output, "[planner] Clarification review was invalid; keeping the original question. (%v)\n", decodeErr)
 			}
 		} else {
-			fmt.Fprintf(output, "[planner] Clarification review failed; keeping the original question. (%v)\\n", reviseErr)
+			fmt.Fprintf(output, "[planner] Clarification review failed; keeping the original question. (%v)\n", reviseErr)
 		}
 	}
 	if plan.NeedsClarification != "" {
-		fmt.Fprintf(output, "\\n[zinc] Clarification needed: %s\\n", plan.NeedsClarification)
+		fmt.Fprintf(output, "\n[zinc] Clarification needed: %s\n", plan.NeedsClarification)
 		return nil
 	}
 	for _, action := range plan.Actions {
