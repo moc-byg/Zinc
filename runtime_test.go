@@ -308,6 +308,7 @@ func TestSimpleGoFileCreationPlanDoesNotHandleEditsOrMissingFilename(t *testing.
 		"update hello.go",
 		"make a Go file",
 		"create a folder named hello.go and then update it",
+		"make a folder called hello.go",
 	}
 	for _, task := range cases {
 		if _, ok := simpleGoFileCreationPlan(task); ok {
