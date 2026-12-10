@@ -82,7 +82,8 @@ func simpleGoFileCreationPlan(task string) (taskPlan, bool) {
 		return taskPlan{}, false
 	}
 	if strings.Contains(lower, "update ") || strings.Contains(lower, "edit ") ||
-		strings.Contains(lower, "modify ") || strings.Contains(lower, "replace ") {
+		strings.Contains(lower, "modify ") || strings.Contains(lower, "replace ") ||
+		strings.Contains(lower, "folder") || strings.Contains(lower, "directory") {
 		return taskPlan{}, false
 	}
 	filename := simpleGoFilenamePattern.FindString(task)
