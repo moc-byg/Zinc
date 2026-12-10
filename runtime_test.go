@@ -257,30 +257,30 @@ func TestTaskNeedsExistingFileContext(t *testing.T) {
 
 
 func TestReadMultilineAgentTaskPreservesLinesAndBlankLines(t *testing.T) {
-	input := bufio.NewReader(strings.NewReader("Create a Go file.\\nName it hello.go.\\n\\nInclude a main function.\\n.done\\ny\\n"))
+	input := bufio.NewReader(strings.NewReader("Create a Go file.\nName it hello.go.\n\nInclude a main function.\n.done\ny\n"))
 	var output strings.Builder
 	task, err := readMultilineAgentTask(input, &output)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Create a Go file.\\nName it hello.go.\\n\\nInclude a main function."
+	want := "Create a Go file.\nName it hello.go.\n\nInclude a main function."
 	if task != want {
 		t.Fatalf("task = %q, want %q", task, want)
 	}
-	remaining, err := input.ReadString('\\n')
+	remaining, err := input.ReadString('\n')
 	if err != nil {
 		t.Fatal(err)
 	}
-	if remaining != "y\\n" {
+	if remaining != "y\n" {
 		t.Fatalf("buffered reader lost subsequent approval input: %q", remaining)
 	}
 }
 
 func TestReadMultilineAgentTaskCancelAndEmpty(t *testing.T) {
-	if _, err := readMultilineAgentTask(bufio.NewReader(strings.NewReader("/cancel\\n")), &strings.Builder{}); err == nil {
+	if _, err := readMultilineAgentTask(bufio.NewReader(strings.NewReader("/cancel\n")), &strings.Builder{}); err == nil {
 		t.Fatal("expected cancellation error")
 	}
-	if _, err := readMultilineAgentTask(bufio.NewReader(strings.NewReader(".done\\n")), &strings.Builder{}); err == nil {
+	if _, err := readMultilineAgentTask(bufio.NewReader(strings.NewReader(".done\n")), &strings.Builder{}); err == nil {
 		t.Fatal("expected empty task error")
 	}
 }
@@ -330,12 +330,12 @@ func TestRunTaskAgentCreatesSimpleGoFileWithoutModelCall(t *testing.T) {
 
 	cfg := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:1"}
 	var output strings.Builder
-	if err := runTaskAgent(cfg, "make a single hello.go file", true, strings.NewReader("y\\ny\\n"), &output); err != nil {
+	if err := runTaskAgent(cfg, "make a single hello.go file", true, strings.NewReader("y\ny\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(root, "hello.go"))
 	if err != nil {
-		t.Fatalf("expected hello.go to be created: %v\\n%s", err, output.String())
+		t.Fatalf("expected hello.go to be created: %v\n%s", err, output.String())
 	}
 	if !strings.Contains(string(data), "fmt.Println(\"Hello, world!\")") {
 		t.Fatalf("unexpected file content: %s", data)
