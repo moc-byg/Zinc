@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -221,7 +222,7 @@ func TestRunTaskAgentRetriesInvalidPlannerResponse(t *testing.T) {
 
 	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
 	var output strings.Builder
-	if err := runTaskAgent(cfg, "make a simple hello_world.go file", false, strings.NewReader("y\ny\n"), &output); err != nil {
+	if err := runTaskAgent(cfg, "make a simple hello_world.go file with package main", false, strings.NewReader("y\ny\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	if requests != 2 {
@@ -251,5 +252,96 @@ func TestTaskNeedsExistingFileContext(t *testing.T) {
 		if got := taskNeedsExistingFileContext(test.task); got != test.want {
 			t.Errorf("taskNeedsExistingFileContext(%q) = %v, want %v", test.task, got, test.want)
 		}
+	}
+}
+
+
+func TestReadMultilineAgentTaskPreservesLinesAndBlankLines(t *testing.T) {
+	input := bufio.NewReader(strings.NewReader("Create a Go file.\nName it hello.go.\n\nInclude a main function.\n.done\ny\n"))
+	var output strings.Builder
+	task, err := readMultilineAgentTask(input, &output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Create a Go file.\nName it hello.go.\n\nInclude a main function."
+	if task != want {
+		t.Fatalf("task = %q, want %q", task, want)
+	}
+	remaining, err := input.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remaining != "y\n" {
+		t.Fatalf("buffered reader lost subsequent approval input: %q", remaining)
+	}
+}
+
+func TestReadMultilineAgentTaskCancelAndEmpty(t *testing.T) {
+	if _, err := readMultilineAgentTask(bufio.NewReader(strings.NewReader("/cancel\n")), &strings.Builder{}); err == nil {
+		t.Fatal("expected cancellation error")
+	}
+	if _, err := readMultilineAgentTask(bufio.NewReader(strings.NewReader(".done\n")), &strings.Builder{}); err == nil {
+		t.Fatal("expected empty task error")
+	}
+}
+
+func TestSimpleGoFileCreationPlan(t *testing.T) {
+	plan, ok := simpleGoFileCreationPlan("make a single hello.go file")
+	if !ok {
+		t.Fatal("expected simple Go file request to produce a default plan")
+	}
+	if len(plan.Actions) != 1 {
+		t.Fatalf("got %d actions, want 1", len(plan.Actions))
+	}
+	action := plan.Actions[0]
+	if action.Type != "create_file" || action.Path != "hello.go" {
+		t.Fatalf("unexpected action: %#v", action)
+	}
+	if !strings.Contains(action.Content, "package main") || !strings.Contains(action.Content, "Hello, world!") {
+		t.Fatalf("unexpected starter content: %q", action.Content)
+	}
+}
+
+func TestSimpleGoFileCreationPlanDoesNotHandleEditsOrMissingFilename(t *testing.T) {
+	cases := []string{
+		"edit hello.go",
+		"update hello.go",
+		"make a Go file",
+		"create a folder named hello.go and then update it",
+		"make a folder called hello.go",
+	}
+	for _, task := range cases {
+		if _, ok := simpleGoFileCreationPlan(task); ok {
+			t.Errorf("unexpected fallback for task %q", task)
+		}
+	}
+}
+
+
+func TestRunTaskAgentCreatesSimpleGoFileWithoutModelCall(t *testing.T) {
+	root := t.TempDir()
+	oldWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(oldWD)
+
+	cfg := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:1"}
+	var output strings.Builder
+	if err := runTaskAgent(cfg, "make a single hello.go file", true, strings.NewReader("y\ny\n"), &output); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "hello.go"))
+	if err != nil {
+		t.Fatalf("expected hello.go to be created: %v\n%s", err, output.String())
+	}
+	if !strings.Contains(string(data), "fmt.Println(\"Hello, world!\")") {
+		t.Fatalf("unexpected file content: %s", data)
+	}
+	if !strings.Contains(output.String(), "Approve this exact action?") || !strings.Contains(output.String(), "Verified:") {
+		t.Fatalf("expected normal approval and verification flow, got: %s", output.String())
 	}
 }
