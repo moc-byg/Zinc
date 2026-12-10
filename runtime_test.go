@@ -222,7 +222,7 @@ func TestRunTaskAgentRetriesInvalidPlannerResponse(t *testing.T) {
 
 	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
 	var output strings.Builder
-	if err := runTaskAgent(cfg, "make a simple hello_world.go file", false, strings.NewReader("y\ny\n"), &output); err != nil {
+	if err := runTaskAgent(cfg, "make a simple hello_world.go file with package main", false, strings.NewReader("y\ny\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	if requests != 2 {
