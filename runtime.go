@@ -91,8 +91,12 @@ func simpleGoFileCreationPlan(task string) (taskPlan, bool) {
 			return taskPlan{}, false
 		}
 	}
-	filename := simpleGoFilenamePattern.FindString(task)
-	if filename == "" || filepath.Base(filename) != filename {
+	filenames := simpleGoFilenamePattern.FindAllString(task, -1)
+	if len(filenames) != 1 {
+		return taskPlan{}, false
+	}
+	filename := filenames[0]
+	if filepath.Base(filename) != filename {
 		return taskPlan{}, false
 	}
 	content := "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hello, world!\")\n}\n"
