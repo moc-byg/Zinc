@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,9 +18,10 @@ import (
 const version = "0.8.0"
 
 type Config struct {
-	Provider  string `json:"provider"`
-	OllamaURL string `json:"ollama_url"`
-	Model     string `json:"model"`
+	SchemaVersion int    `json:"schema_version"`
+	Provider      string `json:"provider"`
+	OllamaURL     string `json:"ollama_url"`
+	Model         string `json:"model"`
 }
 
 type tagsResponse struct {
@@ -55,7 +57,7 @@ func configPath() (string, error) {
 }
 
 func loadConfig() (Config, error) {
-	cfg := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:11434"}
+	cfg := defaultConfig()
 	path, err := configPath()
 	if err != nil {
 		return cfg, err
@@ -76,10 +78,38 @@ func loadConfig() (Config, error) {
 	if cfg.OllamaURL == "" {
 		cfg.OllamaURL = "http://127.0.0.1:11434"
 	}
+	if cfg.SchemaVersion > currentConfigSchemaVersion {
+		return cfg, fmt.Errorf("config uses unsupported schema version %d (this version supports up to %d)", cfg.SchemaVersion, currentConfigSchemaVersion)
+	}
+	// A missing schema version identifies the original, unversioned config format.
+	cfg.SchemaVersion = currentConfigSchemaVersion
+	if value, ok := os.LookupEnv("ZINC_PROVIDER"); ok && strings.TrimSpace(value) != "" {
+		cfg.Provider = strings.TrimSpace(value)
+	}
+	if value, ok := os.LookupEnv("ZINC_OLLAMA_URL"); ok && strings.TrimSpace(value) != "" {
+		cfg.OllamaURL = strings.TrimSpace(value)
+	}
+	if value, ok := os.LookupEnv("ZINC_MODEL"); ok && strings.TrimSpace(value) != "" {
+		cfg.Model = strings.TrimSpace(value)
+	}
+	if strings.TrimSpace(cfg.Provider) == "" {
+		return cfg, errors.New("config provider cannot be empty")
+	}
+	parsedURL, err := url.ParseRequestURI(cfg.OllamaURL)
+	if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" {
+		return cfg, fmt.Errorf("invalid Ollama URL %q: expected an http or https URL with a host", cfg.OllamaURL)
+	}
 	return cfg, nil
 }
 
+const currentConfigSchemaVersion = 1
+
+func defaultConfig() Config {
+	return Config{SchemaVersion: currentConfigSchemaVersion, Provider: "ollama", OllamaURL: "http://127.0.0.1:11434"}
+}
+
 func saveConfig(cfg Config) error {
+	cfg.SchemaVersion = currentConfigSchemaVersion
 	path, err := configPath()
 	if err != nil {
 		return err
@@ -188,13 +218,19 @@ func sendChatStream(client *http.Client, cfg Config, messages []chatMessage, out
 	}
 	payload := chatRequest{Model: cfg.Model, Messages: messages, Stream: true, Options: map[string]int{"num_predict": 768}}
 	body, err := json.Marshal(payload)
-	if err != nil { return "", fmt.Errorf("encode chat request: %w", err) }
+	if err != nil {
+		return "", fmt.Errorf("encode chat request: %w", err)
+	}
 	url := strings.TrimRight(cfg.OllamaURL, "/") + "/api/chat"
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
-	if err != nil { return "", fmt.Errorf("cannot reach Ollama at %s: %w", cfg.OllamaURL, err) }
+	if err != nil {
+		return "", fmt.Errorf("cannot reach Ollama at %s: %w", cfg.OllamaURL, err)
+	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -205,15 +241,25 @@ func sendChatStream(client *http.Client, cfg Config, messages []chatMessage, out
 	for {
 		var chunk chatResponse
 		err := decoder.Decode(&chunk)
-		if errors.Is(err, io.EOF) { break }
-		if err != nil { return answer.String(), fmt.Errorf("decode Ollama stream: %w", err) }
-		if chunk.Error != "" { return answer.String(), fmt.Errorf("Ollama: %s", chunk.Error) }
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return answer.String(), fmt.Errorf("decode Ollama stream: %w", err)
+		}
+		if chunk.Error != "" {
+			return answer.String(), fmt.Errorf("Ollama: %s", chunk.Error)
+		}
 		if chunk.Message.Content != "" {
 			answer.WriteString(chunk.Message.Content)
-			if _, err := io.WriteString(output, chunk.Message.Content); err != nil { return answer.String(), err }
+			if _, err := io.WriteString(output, chunk.Message.Content); err != nil {
+				return answer.String(), err
+			}
 		}
 	}
-	if strings.TrimSpace(answer.String()) == "" { return "", errors.New("Ollama returned an empty response") }
+	if strings.TrimSpace(answer.String()) == "" {
+		return "", errors.New("Ollama returned an empty response")
+	}
 	fmt.Fprintln(output)
 	return answer.String(), nil
 }
@@ -265,9 +311,12 @@ func runChat(cfg Config, input io.Reader, output io.Writer, initialPrompt string
 }
 
 func run(args []string) error {
-	cfg, err := loadConfig()
-	if err != nil {
-		return err
+	if len(args) == 2 && args[0] == "config" && args[1] == "reset" {
+		if err := saveConfig(defaultConfig()); err != nil {
+			return err
+		}
+		fmt.Println("Configuration reset to defaults.")
+		return nil
 	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		fmt.Printf("ZINC %s — local coding assistant\n\n", version)
@@ -287,16 +336,33 @@ func run(args []string) error {
 		fmt.Println("  zinc model <name>        Select an installed Ollama model")
 		fmt.Println("  zinc provider            Show active provider")
 		fmt.Println("  zinc provider <name>     Change provider")
+		fmt.Println("  zinc config show         Show effective configuration")
+		fmt.Println("  zinc config reset        Restore default configuration")
 		fmt.Println("  zinc version             Print version")
 		return nil
 	}
-
-	switch args[0] {
-	case "version", "--version", "-v":
+	if args[0] == "version" || args[0] == "--version" || args[0] == "-v" {
 		fmt.Println(version)
+		return nil
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	switch args[0] {
 	case "chat":
 		prompt := strings.TrimSpace(strings.Join(args[1:], " "))
 		return runChat(cfg, os.Stdin, os.Stdout, prompt)
+	case "config":
+		if len(args) != 2 {
+			return errors.New("usage: zinc config show | reset")
+		}
+		switch args[1] {
+		case "show":
+			fmt.Printf("Config schema: %d\nProvider: %s\nOllama URL: %s\nModel: %s\n", cfg.SchemaVersion, cfg.Provider, cfg.OllamaURL, cfg.Model)
+		default:
+			return errors.New("usage: zinc config show | reset")
+		}
 	case "agent":
 		agentArgs := args[1:]
 		if len(agentArgs) > 0 && agentArgs[0] == "--patch" {
@@ -349,8 +415,8 @@ func run(args []string) error {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Patch applied. Rollback checkpoint: %s\\n", hash)
-			fmt.Printf("To revert: zinc patch revert %s\\n", hash)
+			fmt.Printf("Patch applied. Rollback checkpoint: %s\n", hash)
+			fmt.Printf("To revert: zinc patch revert %s\n", hash)
 		case "revert":
 			if len(args) != 3 {
 				return errors.New("usage: zinc patch revert <sha256>")

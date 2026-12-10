@@ -106,6 +106,15 @@ The selected model is saved in ZINC's configuration. ZINC defaults to the Ollama
 
 Configuration is stored in `zinc/config.json` inside the operating system's user configuration directory. The settings include the provider, Ollama URL, and selected model.
 
+Inspect the effective settings or restore the stored defaults with:
+
+```sh
+zinc config show
+zinc config reset
+```
+
+Configuration files are versioned and older unversioned files receive current defaults when loaded. ZINC rejects unsupported future schema versions and invalid Ollama URLs with an actionable error. Environment variables override the stored values for a single process: `ZINC_PROVIDER`, `ZINC_OLLAMA_URL`, and `ZINC_MODEL`. Empty variables are ignored. `zinc config show` displays the effective values, including overrides; `zinc config reset` resets the stored file, while any active environment overrides still apply.
+
 ## Commands
 
 Run `zinc help` at any time to see the command list.
@@ -118,6 +127,8 @@ Run `zinc help` at any time to see the command list.
 | `zinc model <name>` | Select an installed Ollama model. |
 | `zinc provider` | Show the active provider. |
 | `zinc provider <name>` | Change the provider setting. |
+| `zinc config show` | Show effective configuration values. |
+| `zinc config reset` | Restore the default stored configuration. |
 | `zinc chat` | Start an interactive chat session. |
 | `zinc chat "<prompt>"` | Send one prompt and exit. |
 | `zinc agent "<task>"` | Plan the task and ask before each supported action. |

@@ -21,9 +21,9 @@ Items are targets, not promises that a feature already exists. Check an item onl
 - [ ] Predictable installation, upgrade, and uninstall instructions for Termux and Linux.
 - [ ] One unambiguous `zinc` executable on the user's PATH; detect and explain duplicate/older installations.
 - [ ] First-run setup and configuration wizard.
-- [ ] Config file validation, defaults, migration between config versions, and helpful error messages.
+- [x] Config file validation, defaults, migration between config versions, and helpful error messages.
 - [ ] Commands to inspect, edit, reset, import, and export configuration.
-- [ ] Environment-variable overrides for automation and advanced users.
+- [x] Environment-variable overrides for automation and advanced users.
 - [ ] Clear diagnostics for missing dependencies, permissions, disk space, and connectivity.
 - [ ] Cross-compilation and reproducible release builds.
 - [ ] Automated tests, formatting, static checks, and CI for supported platforms.
