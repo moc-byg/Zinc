@@ -315,3 +315,32 @@ func TestSimpleGoFileCreationPlanDoesNotHandleEditsOrMissingFilename(t *testing.
 		}
 	}
 }
+
+
+func TestRunTaskAgentCreatesSimpleGoFileWithoutModelCall(t *testing.T) {
+	root := t.TempDir()
+	oldWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(oldWD)
+
+	cfg := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:1"}
+	var output strings.Builder
+	if err := runTaskAgent(cfg, "make a single hello.go file", true, strings.NewReader("y\\ny\\n"), &output); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "hello.go"))
+	if err != nil {
+		t.Fatalf("expected hello.go to be created: %v\\n%s", err, output.String())
+	}
+	if !strings.Contains(string(data), "fmt.Println(\"Hello, world!\")") {
+		t.Fatalf("unexpected file content: %s", data)
+	}
+	if !strings.Contains(output.String(), "Approve this exact action?") || !strings.Contains(output.String(), "Verified:") {
+		t.Fatalf("expected normal approval and verification flow, got: %s", output.String())
+	}
+}
