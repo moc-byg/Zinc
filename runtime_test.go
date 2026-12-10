@@ -357,22 +357,35 @@ func TestRunTaskAgentReconsidersUnnecessaryProjectContextClarification(t *testin
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
+		var content string
 		switch requests {
 		case 1:
-			_, _ = w.Write(mustJSONResponse(`{"needs_clarification":"Please provide project context","actions":[]}`))
+			content = `{"needs_clarification":"Please provide project context","actions":[]}`
 		case 2:
-			_, _ = w.Write(mustJSONResponse(`{"summary":"Create a C Hello World program","actions":[{"type":"create_file","path":"hello.c","content":"#include <stdio.h>\\n\\nint main(void) {\\n    printf(\\"Hello, world!\\\\n\\");\\n    return 0;\\n}\\n","reason":"The user requested a new C program that displays Hello World in the terminal."}]}`))
+			plan := taskPlan{
+				Summary: "Create a C Hello World program",
+				Actions: []taskAction{{
+					Type: "create_file",
+					Path: "hello.c",
+					Content: "#include <stdio.h>\\n\\nint main(void) {\\n    printf(\\"Hello, world!\\\\n\\");\\n    return 0;\\n}\\n",
+					Reason: "The user requested a new C program that displays Hello World in the terminal.",
+				}},
+			}
+			data, marshalErr := json.Marshal(plan)
+			if marshalErr != nil { t.Errorf("marshal test plan: %v", marshalErr) }
+			content = string(data)
 		default:
 			t.Errorf("unexpected planner request %d", requests)
-			_, _ = w.Write(mustJSONResponse(`{}`))
+			content = `{}`
 		}
+		_, _ = w.Write(mustJSONResponse(content))
 	}))
 	defer server.Close()
 
 	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
 	var output strings.Builder
 	task := "create a file and name it hello.c\nprogram it to display hello world in terminal"
-	if err := runTaskAgent(cfg, task, false, strings.NewReader("y\\ny\\n"), &output); err != nil {
+	if err := runTaskAgent(cfg, task, false, strings.NewReader("y\ny\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	if requests != 2 { t.Fatalf("planner requests = %d, want 2; output: %s", requests, output.String()) }
