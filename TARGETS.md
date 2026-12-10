@@ -22,7 +22,7 @@ Items are targets, not promises that a feature already exists. Check an item onl
 - [ ] One unambiguous `zinc` executable on the user's PATH; detect and explain duplicate/older installations.
 - [ ] First-run setup and configuration wizard.
 - [x] Config file validation, defaults, migration between config versions, and helpful error messages.
-- [ ] Commands to inspect, edit, reset, import, and export configuration.
+- [x] Commands to inspect, edit, reset, import, and export configuration.
 - [x] Environment-variable overrides for automation and advanced users.
 - [ ] Clear diagnostics for missing dependencies, permissions, disk space, and connectivity.
 - [ ] Cross-compilation and reproducible release builds.

@@ -57,11 +57,49 @@ func configPath() (string, error) {
 }
 
 func loadConfig() (Config, error) {
-	cfg := defaultConfig()
 	path, err := configPath()
+	if err != nil {
+		return Config{}, err
+	}
+	cfg, err := decodeConfigFile(path)
 	if err != nil {
 		return cfg, err
 	}
+	if value, ok := os.LookupEnv("ZINC_PROVIDER"); ok && strings.TrimSpace(value) != "" {
+		cfg.Provider = strings.TrimSpace(value)
+	}
+	if value, ok := os.LookupEnv("ZINC_OLLAMA_URL"); ok && strings.TrimSpace(value) != "" {
+		cfg.OllamaURL = strings.TrimSpace(value)
+	}
+	if value, ok := os.LookupEnv("ZINC_MODEL"); ok && strings.TrimSpace(value) != "" {
+		cfg.Model = strings.TrimSpace(value)
+	}
+	if err := validateConfig(cfg); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+func readConfigFile(path string) (Config, error) {
+	if _, err := os.Stat(path); err != nil {
+		return Config{}, fmt.Errorf("read config: %w", err)
+	}
+	return readStoredConfig(path)
+}
+
+func readStoredConfig(path string) (Config, error) {
+	cfg, err := decodeConfigFile(path)
+	if err != nil {
+		return cfg, err
+	}
+	if err := validateConfig(cfg); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+func decodeConfigFile(path string) (Config, error) {
+	cfg := defaultConfig()
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return cfg, nil
@@ -83,23 +121,18 @@ func loadConfig() (Config, error) {
 	}
 	// A missing schema version identifies the original, unversioned config format.
 	cfg.SchemaVersion = currentConfigSchemaVersion
-	if value, ok := os.LookupEnv("ZINC_PROVIDER"); ok && strings.TrimSpace(value) != "" {
-		cfg.Provider = strings.TrimSpace(value)
-	}
-	if value, ok := os.LookupEnv("ZINC_OLLAMA_URL"); ok && strings.TrimSpace(value) != "" {
-		cfg.OllamaURL = strings.TrimSpace(value)
-	}
-	if value, ok := os.LookupEnv("ZINC_MODEL"); ok && strings.TrimSpace(value) != "" {
-		cfg.Model = strings.TrimSpace(value)
-	}
+	return cfg, nil
+}
+
+func validateConfig(cfg Config) error {
 	if strings.TrimSpace(cfg.Provider) == "" {
-		return cfg, errors.New("config provider cannot be empty")
+		return errors.New("config provider cannot be empty")
 	}
 	parsedURL, err := url.ParseRequestURI(cfg.OllamaURL)
 	if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" {
-		return cfg, fmt.Errorf("invalid Ollama URL %q: expected an http or https URL with a host", cfg.OllamaURL)
+		return fmt.Errorf("invalid Ollama URL %q: expected an http or https URL with a host", cfg.OllamaURL)
 	}
-	return cfg, nil
+	return nil
 }
 
 const currentConfigSchemaVersion = 1
@@ -110,6 +143,9 @@ func defaultConfig() Config {
 
 func saveConfig(cfg Config) error {
 	cfg.SchemaVersion = currentConfigSchemaVersion
+	if err := validateConfig(cfg); err != nil {
+		return err
+	}
 	path, err := configPath()
 	if err != nil {
 		return err
@@ -117,11 +153,126 @@ func saveConfig(cfg Config) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
+	return writeConfigFile(path, cfg)
+}
+
+func writeConfigFile(path string, cfg Config) error {
+	cfg.SchemaVersion = currentConfigSchemaVersion
+	if err := validateConfig(cfg); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0600)
+	data = append(data, '\n')
+	dir := filepath.Dir(path)
+	file, err := os.CreateTemp(dir, ".zinc-config-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := file.Name()
+	defer os.Remove(tmpPath)
+	if err := file.Chmod(0600); err != nil {
+		file.Close()
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
+}
+
+func runConfigCommand(args []string) error {
+	usage := errors.New("usage: zinc config show | reset | set <provider|ollama-url|model> <value> | import <file> | export <file>")
+	if len(args) < 2 {
+		return usage
+	}
+	switch args[1] {
+	case "show":
+		if len(args) != 2 {
+			return usage
+		}
+		cfg, err := loadConfig()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Config schema: %d\nProvider: %s\nOllama URL: %s\nModel: %s\n", cfg.SchemaVersion, cfg.Provider, cfg.OllamaURL, cfg.Model)
+	case "reset":
+		if len(args) != 2 {
+			return usage
+		}
+		if err := saveConfig(defaultConfig()); err != nil {
+			return err
+		}
+		fmt.Println("Configuration reset to defaults.")
+	case "set":
+		if len(args) < 4 {
+			return usage
+		}
+		path, err := configPath()
+		if err != nil {
+			return err
+		}
+		cfg, err := readStoredConfig(path)
+		if err != nil {
+			return err
+		}
+		value := strings.Join(args[3:], " ")
+		switch args[2] {
+		case "provider":
+			cfg.Provider = strings.TrimSpace(value)
+		case "ollama-url":
+			cfg.OllamaURL = strings.TrimSpace(value)
+		case "model":
+			cfg.Model = strings.TrimSpace(value)
+		default:
+			return usage
+		}
+		if err := saveConfig(cfg); err != nil {
+			return fmt.Errorf("save config: %w", err)
+		}
+		fmt.Printf("Updated configuration: %s\n", args[2])
+	case "import":
+		if len(args) != 3 {
+			return usage
+		}
+		cfg, err := readConfigFile(args[2])
+		if err != nil {
+			return fmt.Errorf("import config: %w", err)
+		}
+		if err := saveConfig(cfg); err != nil {
+			return fmt.Errorf("import config: %w", err)
+		}
+		fmt.Println("Configuration imported.")
+	case "export":
+		if len(args) != 3 {
+			return usage
+		}
+		configFile, err := configPath()
+		if err != nil {
+			return err
+		}
+		cfg, err := readStoredConfig(configFile)
+		if err != nil {
+			return fmt.Errorf("export config: %w", err)
+		}
+		if err := writeConfigFile(args[2], cfg); err != nil {
+			return fmt.Errorf("export config: %w", err)
+		}
+		fmt.Printf("Configuration exported to %s.\n", args[2])
+	default:
+		return usage
+	}
+	return nil
 }
 
 func installedModels(cfg Config) ([]string, error) {
@@ -311,12 +462,8 @@ func runChat(cfg Config, input io.Reader, output io.Writer, initialPrompt string
 }
 
 func run(args []string) error {
-	if len(args) == 2 && args[0] == "config" && args[1] == "reset" {
-		if err := saveConfig(defaultConfig()); err != nil {
-			return err
-		}
-		fmt.Println("Configuration reset to defaults.")
-		return nil
+	if len(args) > 0 && args[0] == "config" {
+		return runConfigCommand(args)
 	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		fmt.Printf("ZINC %s — local coding assistant\n\n", version)
@@ -338,6 +485,9 @@ func run(args []string) error {
 		fmt.Println("  zinc provider <name>     Change provider")
 		fmt.Println("  zinc config show         Show effective configuration")
 		fmt.Println("  zinc config reset        Restore default configuration")
+		fmt.Println("  zinc config set <key> <value>  Edit a configuration value")
+		fmt.Println("  zinc config import <file>  Import configuration")
+		fmt.Println("  zinc config export <file>  Export stored configuration")
 		fmt.Println("  zinc version             Print version")
 		return nil
 	}
@@ -353,16 +503,6 @@ func run(args []string) error {
 	case "chat":
 		prompt := strings.TrimSpace(strings.Join(args[1:], " "))
 		return runChat(cfg, os.Stdin, os.Stdout, prompt)
-	case "config":
-		if len(args) != 2 {
-			return errors.New("usage: zinc config show | reset")
-		}
-		switch args[1] {
-		case "show":
-			fmt.Printf("Config schema: %d\nProvider: %s\nOllama URL: %s\nModel: %s\n", cfg.SchemaVersion, cfg.Provider, cfg.OllamaURL, cfg.Model)
-		default:
-			return errors.New("usage: zinc config show | reset")
-		}
 	case "agent":
 		agentArgs := args[1:]
 		if len(agentArgs) > 0 && agentArgs[0] == "--patch" {

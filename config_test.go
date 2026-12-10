@@ -38,8 +38,11 @@ func TestLoadConfigMigratesUnversionedConfig(t *testing.T) {
 }
 
 func TestLoadConfigAppliesEnvironmentOverrides(t *testing.T) {
-	useTempConfigDir(t)
+	dir := useTempConfigDir(t)
 	if err := saveConfig(Config{Provider: "ollama", OllamaURL: "http://stored.example:11434", Model: "stored-model"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "zinc", "config.json"), []byte(`{"provider":"ollama","ollama_url":"file:///invalid","model":"stored-model"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ZINC_OLLAMA_URL", "http://127.0.0.1:12345/")
@@ -131,5 +134,137 @@ func TestVersionDoesNotRequireValidConfig(t *testing.T) {
 	}
 	if err := run([]string{"version"}); err != nil {
 		t.Fatalf("version command failed with invalid config: %v", err)
+	}
+}
+
+func TestConfigSetEditsStoredValueDespiteEnvironmentOverride(t *testing.T) {
+	dir := useTempConfigDir(t)
+	if err := saveConfig(Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:11434", Model: "old-model"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZINC_MODEL", "environment-model")
+	if err := run([]string{"config", "set", "model", "new-model"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := readConfigFile(filepath.Join(dir, "zinc", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Model != "new-model" {
+		t.Fatalf("stored model = %q, want new-model", cfg.Model)
+	}
+}
+
+func TestConfigExportImportUsesStoredValues(t *testing.T) {
+	dir := useTempConfigDir(t)
+	stored := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:11434", Model: "stored-model"}
+	if err := saveConfig(stored); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZINC_MODEL", "environment-model")
+	exportPath := filepath.Join(dir, "backup.json")
+	if err := run([]string{"config", "export", exportPath}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := readConfigFile(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported.Model != stored.Model {
+		t.Fatalf("exported model = %q, want stored value %q", exported.Model, stored.Model)
+	}
+	if err := saveConfig(Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:11434", Model: "changed-model"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"config", "import", exportPath}); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := readConfigFile(filepath.Join(dir, "zinc", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported.Model != stored.Model {
+		t.Fatalf("imported model = %q, want %q", imported.Model, stored.Model)
+	}
+	info, err := os.Stat(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("export permissions = %o, want 600", info.Mode().Perm())
+	}
+}
+
+func TestConfigImportRejectsInvalidFileWithoutChangingCurrentConfig(t *testing.T) {
+	dir := useTempConfigDir(t)
+	stored := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:11434", Model: "keep-me"}
+	if err := saveConfig(stored); err != nil {
+		t.Fatal(err)
+	}
+	badPath := filepath.Join(dir, "invalid.json")
+	if err := os.WriteFile(badPath, []byte(`{"ollama_url":"file:///etc/passwd"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"config", "import", badPath}); err == nil {
+		t.Fatal("expected invalid imported config to fail")
+	}
+	after, err := readConfigFile(filepath.Join(dir, "zinc", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Model != stored.Model {
+		t.Fatalf("invalid import changed stored config: %#v", after)
+	}
+}
+
+func TestConfigSetRejectsInvalidURLWithoutChangingCurrentConfig(t *testing.T) {
+	dir := useTempConfigDir(t)
+	stored := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:11434", Model: "keep-me"}
+	if err := saveConfig(stored); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"config", "set", "ollama-url", "file:///etc/passwd"}); err == nil {
+		t.Fatal("expected invalid URL setting to fail")
+	}
+	after, err := readConfigFile(filepath.Join(dir, "zinc", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.OllamaURL != stored.OllamaURL || after.Model != stored.Model {
+		t.Fatalf("invalid set changed stored config: %#v", after)
+	}
+}
+
+func TestConfigImportRequiresAnExistingFile(t *testing.T) {
+	dir := useTempConfigDir(t)
+	stored := Config{Provider: "ollama", OllamaURL: "http://127.0.0.1:11434", Model: "keep-me"}
+	if err := saveConfig(stored); err != nil {
+		t.Fatal(err)
+	}
+	missingPath := filepath.Join(dir, "missing.json")
+	if err := run([]string{"config", "import", missingPath}); err == nil {
+		t.Fatal("expected missing import file to fail")
+	}
+	after, err := readStoredConfig(filepath.Join(dir, "zinc", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Model != stored.Model {
+		t.Fatalf("missing import changed stored config: %#v", after)
+	}
+}
+
+func TestConfigExportWorksBeforeFirstConfigSave(t *testing.T) {
+	dir := useTempConfigDir(t)
+	exportPath := filepath.Join(dir, "defaults.json")
+	if err := run([]string{"config", "export", exportPath}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := readConfigFile(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Provider != "ollama" || cfg.OllamaURL != "http://127.0.0.1:11434" {
+		t.Fatalf("exported defaults are incorrect: %#v", cfg)
 	}
 }
