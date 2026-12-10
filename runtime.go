@@ -19,15 +19,15 @@ import (
 )
 
 const (
-	maxTaskPlanActions = 8
-	maxTaskFileBytes = 64 * 1024
+	maxTaskPlanActions   = 8
+	maxTaskFileBytes     = 64 * 1024
 	maxTaskCommandOutput = 16 * 1024
 )
 
 type taskPlan struct {
-	Summary            string        `json:"summary"`
-	NeedsClarification string        `json:"needs_clarification,omitempty"`
-	Actions            []taskAction  `json:"actions"`
+	Summary            string       `json:"summary"`
+	NeedsClarification string       `json:"needs_clarification,omitempty"`
+	Actions            []taskAction `json:"actions"`
 }
 
 type taskAction struct {
@@ -103,10 +103,10 @@ func simpleGoFileCreationPlan(task string) (taskPlan, bool) {
 	return taskPlan{
 		Summary: "Create a minimal Go Hello World program in " + filename,
 		Actions: []taskAction{{
-			Type: "create_file",
-			Path: filename,
+			Type:    "create_file",
+			Path:    filename,
 			Content: content,
-			Reason: "The task names a new Go file but does not specify its contents; use the conventional minimal Go starter program.",
+			Reason:  "The task names a new Go file but does not specify its contents; use the conventional minimal Go starter program.",
 		}},
 	}, true
 }
@@ -338,20 +338,20 @@ func runTaskAgent(cfg Config, task string, allValidated bool, input io.Reader, o
 		fmt.Fprintln(output, "[3/4] Validating the structured plan...")
 		plan, planErr = decodeTaskPlan(answer)
 		if planErr != nil {
-		fmt.Fprintf(output, "[planner] First response was not a valid plan (%v). Requesting one correction...\n", planErr)
-		repairContext := answer
-		if len(repairContext) > 6000 {
-			repairContext = repairContext[:6000]
-		}
-		repairPrompt := "The previous response could not be parsed as a valid ZINC task plan. Correct it and return ONLY one valid JSON object with this exact shape: {\"summary\":\"...\",\"needs_clarification\":\"optional question\",\"actions\":[{\"type\":\"create_directory|create_file|replace_file|git_status|git_diff|git_log|go_test|go_build\",\"path\":\"optional project-relative path\",\"content\":\"optional complete text content\",\"reason\":\"...\"}]}. Do not invent a new task or add actions. Preserve the original user's request. If you cannot make a valid plan, return a needs_clarification question with an empty actions array. Original task: " + task + "\nInvalid response to correct:\n" + repairContext
-		answer, err = sendChatJSON(client, cfg, []chatMessage{
-			{Role: "system", Content: "You repair ZINC task-plan JSON. Output valid JSON only. Never execute actions or add unrelated work."},
-			{Role: "user", Content: repairPrompt},
-		})
-		if err != nil {
-			return fmt.Errorf("correct task plan after validation failure: %w", err)
-		}
-		plan, planErr = decodeTaskPlan(answer)
+			fmt.Fprintf(output, "[planner] First response was not a valid plan (%v). Requesting one correction...\n", planErr)
+			repairContext := answer
+			if len(repairContext) > 6000 {
+				repairContext = repairContext[:6000]
+			}
+			repairPrompt := "The previous response could not be parsed as a valid ZINC task plan. Correct it and return ONLY one valid JSON object with this exact shape: {\"summary\":\"...\",\"needs_clarification\":\"optional question\",\"actions\":[{\"type\":\"create_directory|create_file|replace_file|git_status|git_diff|git_log|go_test|go_build\",\"path\":\"optional project-relative path\",\"content\":\"optional complete text content\",\"reason\":\"...\"}]}. Do not invent a new task or add actions. Preserve the original user's request. If you cannot make a valid plan, return a needs_clarification question with an empty actions array. Original task: " + task + "\nInvalid response to correct:\n" + repairContext
+			answer, err = sendChatJSON(client, cfg, []chatMessage{
+				{Role: "system", Content: "You repair ZINC task-plan JSON. Output valid JSON only. Never execute actions or add unrelated work."},
+				{Role: "user", Content: repairPrompt},
+			})
+			if err != nil {
+				return fmt.Errorf("correct task plan after validation failure: %w", err)
+			}
+			plan, planErr = decodeTaskPlan(answer)
 			if planErr != nil {
 				return fmt.Errorf("model did not produce a valid structured plan after one correction: %w; response: %s", planErr, summarizePlannerResponse(answer, 600))
 			}

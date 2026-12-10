@@ -55,8 +55,12 @@ func readAndValidatePatch(path string) ([]byte, string, error) {
 			if len(fields) != 4 || !strings.HasPrefix(fields[2], "a/") || !strings.HasPrefix(fields[3], "b/") {
 				return nil, "", errors.New("unsupported or malformed diff header")
 			}
-			if err := validatePatchPath(strings.TrimPrefix(fields[2], "a/")); err != nil { return nil, "", err }
-			if err := validatePatchPath(strings.TrimPrefix(fields[3], "b/")); err != nil { return nil, "", err }
+			if err := validatePatchPath(strings.TrimPrefix(fields[2], "a/")); err != nil {
+				return nil, "", err
+			}
+			if err := validatePatchPath(strings.TrimPrefix(fields[3], "b/")); err != nil {
+				return nil, "", err
+			}
 		case strings.HasPrefix(line, "new file mode "),
 			strings.HasPrefix(line, "deleted file mode "),
 			strings.HasPrefix(line, "old mode "),
@@ -170,12 +174,16 @@ func revertPatch(root, hash string) error {
 	return nil
 }
 
-
 func writeColorizedDiff(output *strings.Builder, data []byte) {
 	color := os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 	for _, line := range strings.SplitAfter(string(data), "\n") {
-		if line == "" { continue }
-		if !color { output.WriteString(line); continue }
+		if line == "" {
+			continue
+		}
+		if !color {
+			output.WriteString(line)
+			continue
+		}
 		switch {
 		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
 			output.WriteString(line)

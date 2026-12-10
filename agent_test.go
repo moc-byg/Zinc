@@ -45,7 +45,6 @@ func TestRunAgentRequiresTask(t *testing.T) {
 	}
 }
 
-
 func TestExtractUnifiedDiffFromFence(t *testing.T) {
 	answer := "Plan first.\n\n```diff\ndiff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n```"
 	got := extractUnifiedDiff(answer)
