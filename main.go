@@ -274,7 +274,8 @@ func run(args []string) error {
 		fmt.Println("Usage:")
 		fmt.Println("  zinc chat                Start an interactive chat")
 		fmt.Println("  zinc chat <prompt>       Send one prompt and exit")
-		fmt.Println("  zinc agent [--all-validated] <task>  Plan and execute approved actions one at a time")
+		fmt.Println("  zinc agent [--all-validated] [task]  Plan and execute approved actions one at a time")
+		fmt.Println("  zinc agent                   Enter a multi-line task; finish with .done")
 		fmt.Println("  zinc agent --patch <task>  Use the legacy read-only patch proposer")
 		fmt.Println("  zinc patch preview <file> Validate and fingerprint a unified diff")
 		fmt.Println("  zinc patch review <file>  Open interactive patch review")
@@ -308,6 +309,14 @@ func run(args []string) error {
 			agentArgs = agentArgs[1:]
 		}
 		task := strings.TrimSpace(strings.Join(agentArgs, " "))
+		if task == "" {
+			reader := bufio.NewReader(os.Stdin)
+			task, err = readMultilineAgentTask(reader, os.Stdout)
+			if err != nil {
+				return err
+			}
+			return runTaskAgent(cfg, task, allValidated, reader, os.Stdout)
+		}
 		return runTaskAgent(cfg, task, allValidated, os.Stdin, os.Stdout)
 	case "patch":
 		root, err := os.Getwd()
