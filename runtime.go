@@ -86,6 +86,11 @@ func simpleGoFileCreationPlan(task string) (taskPlan, bool) {
 		strings.Contains(lower, "folder") || strings.Contains(lower, "directory") {
 		return taskPlan{}, false
 	}
+	for _, detail := range []string{" include ", " with ", " containing ", " print ", " function ", " package ", " import ", " that "} {
+		if strings.Contains(" "+lower+" ", detail) {
+			return taskPlan{}, false
+		}
+	}
 	filename := simpleGoFilenamePattern.FindString(task)
 	if filename == "" || filepath.Base(filename) != filename {
 		return taskPlan{}, false
