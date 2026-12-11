@@ -462,6 +462,9 @@ func runChat(cfg Config, input io.Reader, output io.Writer, initialPrompt string
 }
 
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "mcp" {
+		return runMCPCommand(args)
+	}
 	if len(args) > 0 && args[0] == "config" {
 		return runConfigCommand(args)
 	}
@@ -473,6 +476,7 @@ func run(args []string) error {
 		fmt.Println("  zinc agent [--all-validated] [task]  Plan and execute approved actions one at a time")
 		fmt.Println("  zinc agent                   Enter a multi-line task; finish with .done")
 		fmt.Println("  zinc agent --patch <task>  Use the legacy read-only patch proposer")
+		fmt.Println("  zinc mcp serve            Serve read-only project tools over loopback HTTP")
 		fmt.Println("  zinc patch preview <file> Validate and fingerprint a unified diff")
 		fmt.Println("  zinc patch review <file>  Open interactive patch review")
 		fmt.Println("  zinc patch apply <file> --approve <sha256>  Apply the exact reviewed diff")

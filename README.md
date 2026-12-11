@@ -20,7 +20,7 @@ ZINC is designed to build and run in Android's Termux environment, as well as on
 
 ## Requirements
 
-- Go 1.22 or newer (to build from source).
+- Go 1.24 or newer (to build from source).
 - Git (required for patch validation and application).
 - An Ollama server reachable from the device or computer running ZINC.
 - At least one model installed in Ollama.
@@ -118,6 +118,45 @@ zinc config import ./zinc-config.json
 
 Use `config set` with one of `provider`, `ollama-url`, or `model` to edit a stored value. Configuration files are versioned and older unversioned files receive current defaults when loaded. ZINC rejects unsupported future schema versions and invalid Ollama URLs with an actionable error. Environment variables override the stored values for a single process: `ZINC_PROVIDER`, `ZINC_OLLAMA_URL`, and `ZINC_MODEL`. Empty variables are ignored. `zinc config show` displays the effective values, including overrides; `set`, `export`, and `import` operate on stored values. Export writes a mode `0600` file and excludes environment overrides. `zinc config reset` resets the stored file, while any active environment overrides still apply.
 
+## MCP connector
+
+ZINC can expose a small set of read-only project tools through the official Go MCP SDK. An MCP client such as ChatGPT can provide the AI interface; ZINC remains the local workspace and project inspection layer. This connector does not add OpenAI as a model provider and does not depend on Ollama.
+
+Build ZINC and start the server from the project directory:
+
+```sh
+go build -o zinc .
+cd /path/to/project
+/path/to/zinc mcp serve
+```
+
+The default endpoint is `http://127.0.0.1:8765/mcp`. Choose another project root or loopback port with:
+
+```sh
+zinc mcp serve --workspace /path/to/project --addr 127.0.0.1:9000
+```
+
+Configure an MCP-compatible client to use that Streamable HTTP endpoint and keep ZINC running while the client is connected. Client setup differs by product; use its Streamable HTTP or remote MCP server configuration and set the URL to the endpoint above. A local client on the same device can reach loopback directly.
+
+The MCP URL is not a web page or a basic health-check URL. Opening it in a browser sends an ordinary GET, which is not an MCP initialization request. Streamable HTTP clients initialize and discover tools with JSON-RPC POST requests. The server's stateless mode does not offer a separate GET event stream; a GET without `Accept: text/event-stream` receives an HTTP 400, and a correctly negotiated GET receives HTTP 405. Use an MCP client to test the endpoint; the automated `go test ./...` suite includes a real SDK client initialization and tool discovery over HTTP.
+
+The initial connector provides four tools:
+
+- `project_info` reports the selected workspace root, its name, and Git status when available.
+- `list_files` lists up to 500 non-hidden, non-sensitive workspace files.
+- `read_file` reads a UTF-8 text file up to 1 MiB.
+- `git_status` reports Git working-tree status without changing files.
+
+The file tools stay inside the selected workspace, reject symbolic links and traversal, omit hidden/internal directories, and block common secret and key files. Git status is a fixed read-only command with untracked file names omitted. The server binds only to an explicit loopback IP; it does not accept public bind addresses or provide authentication, tunneling, file writes, patching, or command execution.
+
+### ChatGPT compatibility
+
+ChatGPT custom MCP connections depend on account and workspace permissions. OpenAI's current setup documentation lists ChatGPT Business and Enterprise/Edu workspaces for custom MCP connections; Business workspace admins/owners and Enterprise/Edu admins/owners or authorized members can create connections under workspace policy. Setup is on ChatGPT web and needs a reachable remote HTTPS MCP endpoint or a supported Secure MCP Tunnel for a server on a developer machine. This server is loopback-only, so ChatGPT's hosted service cannot connect to it directly. ZINC does not create a tunnel or expose itself publicly. Do not assume custom MCP connections work in the ChatGPT mobile app; OpenAI currently documents custom MCP connections as web-only. Check [OpenAI's current setup and availability requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) for account, workspace, and client changes.
+
+**Android ChatGPT:** the ChatGPT Android app cannot currently add a custom MCP server. A tunnel does not change that mobile-app limitation. For ChatGPT, use its supported web experience with an eligible account/workspace and an approved way to reach the server, such as OpenAI's Secure MCP Tunnel where available. ZINC's current milestone does not implement that tunnel connection, so do not expose its loopback server to the internet. For local Android testing today, use a separate Android MCP client that supports Streamable HTTP and connect it to `http://127.0.0.1:8765/mcp`; this does not connect the ChatGPT app to ZINC.
+
+These tools only read project data, but their results are still sent to the connected MCP client and may be included in its AI context. Start ZINC only from a workspace you intend to share with that client. Review project files before connecting, keep credentials outside the workspace, and stop the server when it is no longer needed. The server does not log tool arguments or file contents.
+
 ## Commands
 
 Run `zinc help` at any time to see the command list.
@@ -142,6 +181,7 @@ Run `zinc help` at any time to see the command list.
 | `zinc agent --all-validated` | Enter a multi-line task with validated Git/Go actions enabled. |
 | `zinc agent --all-validated "<task>"` | Also allow validated Git inspection and fixed Go test/build actions; approval is still required for every action. |
 | `zinc agent --patch "<task>"` | Use the legacy read-only unified-diff proposer. |
+| `zinc mcp serve` | Serve read-only project tools over loopback Streamable HTTP. |
 | `zinc patch preview <file>` | Validate and display a patch and its fingerprint. |
 | `zinc patch review <file>` | Open the interactive patch reviewer. |
 | `zinc patch apply <file> --approve <sha256>` | Apply the exact reviewed patch. |
