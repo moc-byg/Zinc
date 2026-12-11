@@ -111,9 +111,12 @@ Inspect the effective settings or restore the stored defaults with:
 ```sh
 zinc config show
 zinc config reset
+zinc config set model llama3.2
+zinc config export ./zinc-config.json
+zinc config import ./zinc-config.json
 ```
 
-Configuration files are versioned and older unversioned files receive current defaults when loaded. ZINC rejects unsupported future schema versions and invalid Ollama URLs with an actionable error. Environment variables override the stored values for a single process: `ZINC_PROVIDER`, `ZINC_OLLAMA_URL`, and `ZINC_MODEL`. Empty variables are ignored. `zinc config show` displays the effective values, including overrides; `zinc config reset` resets the stored file, while any active environment overrides still apply.
+Use `config set` with one of `provider`, `ollama-url`, or `model` to edit a stored value. Configuration files are versioned and older unversioned files receive current defaults when loaded. ZINC rejects unsupported future schema versions and invalid Ollama URLs with an actionable error. Environment variables override the stored values for a single process: `ZINC_PROVIDER`, `ZINC_OLLAMA_URL`, and `ZINC_MODEL`. Empty variables are ignored. `zinc config show` displays the effective values, including overrides; `set`, `export`, and `import` operate on stored values. Export writes a mode `0600` file and excludes environment overrides. `zinc config reset` resets the stored file, while any active environment overrides still apply.
 
 ## Commands
 
@@ -129,6 +132,9 @@ Run `zinc help` at any time to see the command list.
 | `zinc provider <name>` | Change the provider setting. |
 | `zinc config show` | Show effective configuration values. |
 | `zinc config reset` | Restore the default stored configuration. |
+| `zinc config set <key> <value>` | Edit a stored provider, Ollama URL, or model setting. |
+| `zinc config import <file>` | Validate and import a configuration file. |
+| `zinc config export <file>` | Export stored configuration without environment overrides. |
 | `zinc chat` | Start an interactive chat session. |
 | `zinc chat "<prompt>"` | Send one prompt and exit. |
 | `zinc agent "<task>"` | Plan the task and ask before each supported action. |
