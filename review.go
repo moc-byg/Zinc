@@ -136,4 +136,3 @@ func runInteractivePatchReview(root, patchPath string, input io.Reader, output i
 		}
 	}
 }
-

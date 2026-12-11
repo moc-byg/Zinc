@@ -26,7 +26,7 @@ Items are targets, not promises that a feature already exists. Check an item onl
 - [x] Environment-variable overrides for automation and advanced users.
 - [ ] Clear diagnostics for missing dependencies, permissions, disk space, and connectivity.
 - [ ] Cross-compilation and reproducible release builds.
-- [ ] Automated tests, formatting, static checks, and CI for supported platforms.
+- [x] Automated tests, formatting, static checks, and CI for supported platforms.
 
 ## 2. Models and inference providers
 

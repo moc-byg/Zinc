@@ -14,98 +14,160 @@ import (
 
 func TestDecodeTaskPlan(t *testing.T) {
 	plan, err := decodeTaskPlan(`{"summary":"Create a folder","actions":[{"type":"create_directory","path":"ref","reason":"User requested it"}]}`)
-	if err != nil { t.Fatal(err) }
-	if plan.Summary != "Create a folder" || len(plan.Actions) != 1 { t.Fatalf("unexpected plan: %#v", plan) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Summary != "Create a folder" || len(plan.Actions) != 1 {
+		t.Fatalf("unexpected plan: %#v", plan)
+	}
 }
 
 func TestDecodeTaskPlanClarification(t *testing.T) {
 	plan, err := decodeTaskPlan(`{"needs_clarification":"What should change?","actions":[]}`)
-	if err != nil { t.Fatal(err) }
-	if plan.NeedsClarification == "" { t.Fatal("expected clarification request") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.NeedsClarification == "" {
+		t.Fatal("expected clarification request")
+	}
 }
 
 func TestDecodeTaskPlanRejectsUnsupportedAction(t *testing.T) {
 	_, err := decodeTaskPlan(`{"summary":"Do something","actions":[{"type":"run_shell","reason":"test"}]}`)
-	if err == nil || !strings.Contains(err.Error(), "unsupported action") { t.Fatalf("unexpected error: %v", err) }
+	if err == nil || !strings.Contains(err.Error(), "unsupported action") {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }
 
 func TestSafeTaskPathRejectsTraversalAndHiddenPaths(t *testing.T) {
 	root := t.TempDir()
 	for _, path := range []string{"../outside", "/tmp/outside", ".git/config", ".zinc/state", "folder/.secret"} {
-		if _, err := safeTaskPath(root, path); err == nil { t.Errorf("expected %q to be rejected", path) }
+		if _, err := safeTaskPath(root, path); err == nil {
+			t.Errorf("expected %q to be rejected", path)
+		}
 	}
 }
 
 func TestSafeTaskPathRejectsSymlink(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(root, "linked")); err != nil { t.Fatal(err) }
-	if _, err := safeTaskPath(root, "linked/file.txt"); err == nil { t.Fatal("expected symlink path rejection") }
+	if err := os.Symlink(outside, filepath.Join(root, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := safeTaskPath(root, "linked/file.txt"); err == nil {
+		t.Fatal("expected symlink path rejection")
+	}
 }
 
 func TestExecuteCreateDirectoryAndFile(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("context"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("context"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	var output strings.Builder
-	dir := taskAction{Type:"create_directory", Path:"ref", Reason:"requested"}
-	if err := validateTaskActionState(root, dir); err != nil { t.Fatal(err) }
-	if _, err := executeTaskAction(root, dir, &output); err != nil { t.Fatal(err) }
-	file := taskAction{Type:"create_file", Path:"ref/notes.txt", Content:"hello\n", Reason:"requested"}
-	if err := validateTaskActionState(root, file); err != nil { t.Fatal(err) }
-	if _, err := executeTaskAction(root, file, &output); err != nil { t.Fatal(err) }
+	dir := taskAction{Type: "create_directory", Path: "ref", Reason: "requested"}
+	if err := validateTaskActionState(root, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := executeTaskAction(root, dir, &output); err != nil {
+		t.Fatal(err)
+	}
+	file := taskAction{Type: "create_file", Path: "ref/notes.txt", Content: "hello\n", Reason: "requested"}
+	if err := validateTaskActionState(root, file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := executeTaskAction(root, file, &output); err != nil {
+		t.Fatal(err)
+	}
 	got, err := os.ReadFile(filepath.Join(root, "ref", "notes.txt"))
-	if err != nil || string(got) != "hello\n" { t.Fatalf("created content = %q, err=%v", got, err) }
+	if err != nil || string(got) != "hello\n" {
+		t.Fatalf("created content = %q, err=%v", got, err)
+	}
 }
 
 func TestExecuteReplaceFileCreatesBackup(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "README.md")
-	if err := os.WriteFile(path, []byte("before\n"), 0640); err != nil { t.Fatal(err) }
-	action := taskAction{Type:"replace_file", Path:"README.md", Content:"after\n", Reason:"requested"}
-	if err := validateTaskActionState(root, action); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, []byte("before\n"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	action := taskAction{Type: "replace_file", Path: "README.md", Content: "after\n", Reason: "requested"}
+	if err := validateTaskActionState(root, action); err != nil {
+		t.Fatal(err)
+	}
 	result, err := executeTaskAction(root, action, &strings.Builder{})
-	if err != nil { t.Fatal(err) }
-	if !strings.Contains(result, ".zinc/action-backups/") { t.Fatalf("backup not reported: %s", result) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result, ".zinc/action-backups/") {
+		t.Fatalf("backup not reported: %s", result)
+	}
 	got, err := os.ReadFile(path)
-	if err != nil || string(got) != "after\n" { t.Fatalf("updated content = %q, err=%v", got, err) }
+	if err != nil || string(got) != "after\n" {
+		t.Fatalf("updated content = %q, err=%v", got, err)
+	}
 	backups, err := filepath.Glob(filepath.Join(root, ".zinc", "action-backups", "*.bak"))
-	if err != nil || len(backups) != 1 { t.Fatalf("expected one backup, got %v, %v", backups, err) }
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("expected one backup, got %v, %v", backups, err)
+	}
 	old, err := os.ReadFile(backups[0])
-	if err != nil || string(old) != "before\n" { t.Fatalf("backup = %q, err=%v", old, err) }
+	if err != nil || string(old) != "before\n" {
+		t.Fatalf("backup = %q, err=%v", old, err)
+	}
 }
 
 func TestRunTaskAgentRequiresPlanAndPerActionApproval(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("context"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("context"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	oldWD, err := os.Getwd()
-	if err != nil { t.Fatal(err) }
-	if err := os.Chdir(root); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
 	defer os.Chdir(oldWD)
 
-	plan := taskPlan{Summary:"Create the requested reference folder and note", Actions:[]taskAction{
-		{Type:"create_directory", Path:"ref", Reason:"The user requested a folder named ref"},
-		{Type:"create_file", Path:"ref/README.txt", Content:"Reference notes\n", Reason:"Add a short note inside the new folder"},
+	plan := taskPlan{Summary: "Create the requested reference folder and note", Actions: []taskAction{
+		{Type: "create_directory", Path: "ref", Reason: "The user requested a folder named ref"},
+		{Type: "create_file", Path: "ref/README.txt", Content: "Reference notes\n", Reason: "Add a short note inside the new folder"},
 	}}
 	encoded, err := json.Marshal(plan)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(mustJSONResponse(string(encoded)))
 	}))
 	defer server.Close()
-	cfg := Config{Provider:"ollama", OllamaURL:server.URL, Model:"test-model"}
+	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
 	var output strings.Builder
-	if err := runTaskAgent(cfg, "make a folder called ref and add a note", false, strings.NewReader("y\ny\ny\n"), &output); err != nil { t.Fatal(err) }
-	if _, err := os.Stat(filepath.Join(root, "ref", "README.txt")); err != nil { t.Fatalf("approved actions did not complete: %v\n%s", err, output.String()) }
-	if strings.Count(output.String(), "Approve this exact action?") != 2 { t.Fatalf("expected per-action approval prompts: %s", output.String()) }
+	if err := runTaskAgent(cfg, "make a folder called ref and add a note", false, strings.NewReader("y\ny\ny\n"), &output); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "ref", "README.txt")); err != nil {
+		t.Fatalf("approved actions did not complete: %v\n%s", err, output.String())
+	}
+	if strings.Count(output.String(), "Approve this exact action?") != 2 {
+		t.Fatalf("expected per-action approval prompts: %s", output.String())
+	}
 }
 
 func TestRunTaskAgentStopsWhenPlanDeclined(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("context"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("context"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	oldWD, err := os.Getwd()
-	if err != nil { t.Fatal(err) }
-	if err := os.Chdir(root); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
 	defer os.Chdir(oldWD)
 	plan := `{"summary":"Create a folder","actions":[{"type":"create_directory","path":"ref","reason":"requested"}]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -113,37 +175,53 @@ func TestRunTaskAgentStopsWhenPlanDeclined(t *testing.T) {
 		_, _ = w.Write(mustJSONResponse(plan))
 	}))
 	defer server.Close()
-	cfg := Config{Provider:"ollama", OllamaURL:server.URL, Model:"test-model"}
-	if err := runTaskAgent(cfg, "make a folder called ref", false, strings.NewReader("n\n"), &strings.Builder{}); err != nil { t.Fatal(err) }
-	if _, err := os.Stat(filepath.Join(root, "ref")); !os.IsNotExist(err) { t.Fatalf("declined plan created directory, err=%v", err) }
+	cfg := Config{Provider: "ollama", OllamaURL: server.URL, Model: "test-model"}
+	if err := runTaskAgent(cfg, "make a folder called ref", false, strings.NewReader("n\n"), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "ref")); !os.IsNotExist(err) {
+		t.Fatalf("declined plan created directory, err=%v", err)
+	}
 }
 
 func TestAllValidatedActionsAreExplicit(t *testing.T) {
-	action := taskAction{Type:"git_status", Reason:"inspect project state"}
-	if !taskActionNeedsAllValidated(action) { t.Fatal("git_status should require --all-validated") }
-	if taskActionNeedsAllValidated(taskAction{Type:"create_file", Path:"x", Reason:"create"}) { t.Fatal("file creation should be available by default") }
+	action := taskAction{Type: "git_status", Reason: "inspect project state"}
+	if !taskActionNeedsAllValidated(action) {
+		t.Fatal("git_status should require --all-validated")
+	}
+	if taskActionNeedsAllValidated(taskAction{Type: "create_file", Path: "x", Reason: "create"}) {
+		t.Fatal("file creation should be available by default")
+	}
 }
 
 func TestGitReadActionUsesFixedArguments(t *testing.T) {
 	root := t.TempDir()
-	if err := exec.Command("git", "init", root).Run(); err != nil { t.Skipf("git unavailable: %v", err) }
-	action := taskAction{Type:"git_status", Reason:"inspect status"}
+	if err := exec.Command("git", "init", root).Run(); err != nil {
+		t.Skipf("git unavailable: %v", err)
+	}
+	action := taskAction{Type: "git_status", Reason: "inspect status"}
 	var output strings.Builder
 	result, err := executeTaskAction(root, action, &output)
-	if err != nil { t.Fatal(err) }
-	if !strings.Contains(result, "git status --short completed successfully") { t.Fatalf("unexpected result: %s", result) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result, "git status --short completed successfully") {
+		t.Fatalf("unexpected result: %s", result)
+	}
 }
 
 func mustJSONResponse(content string) []byte {
 	data, err := json.Marshal(chatResponse{Message: chatMessage{Role: "assistant", Content: content}})
-	if err != nil { panic(err) }
+	if err != nil {
+		panic(err)
+	}
 	return data
 }
 
 func TestValidateTaskActionShapeRejectsUnexpectedAndBinaryContent(t *testing.T) {
 	cases := []taskAction{
-		{Type:"create_directory", Path:"ref", Content:"ignored", Reason:"create folder"},
-		{Type:"create_file", Path:"binary.dat", Content:"bad\x00data", Reason:"create file"},
+		{Type: "create_directory", Path: "ref", Content: "ignored", Reason: "create folder"},
+		{Type: "create_file", Path: "binary.dat", Content: "bad\x00data", Reason: "create file"},
 	}
 	for _, action := range cases {
 		if err := validateTaskActionShape(action); err == nil {
@@ -155,16 +233,25 @@ func TestValidateTaskActionShapeRejectsUnexpectedAndBinaryContent(t *testing.T) 
 func TestTaskActionStateFingerprintChangesWhenTargetChanges(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "README.md")
-	if err := os.WriteFile(path, []byte("before"), 0600); err != nil { t.Fatal(err) }
-	action := taskAction{Type:"replace_file", Path:"README.md", Content:"after", Reason:"update"}
+	if err := os.WriteFile(path, []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	action := taskAction{Type: "replace_file", Path: "README.md", Content: "after", Reason: "update"}
 	first, err := taskActionStateFingerprint(root, action)
-	if err != nil { t.Fatal(err) }
-	if err := os.WriteFile(path, []byte("changed externally"), 0600); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("changed externally"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	second, err := taskActionStateFingerprint(root, action)
-	if err != nil { t.Fatal(err) }
-	if first == second { t.Fatal("expected file-state fingerprint to change") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second {
+		t.Fatal("expected file-state fingerprint to change")
+	}
 }
-
 
 func TestSendChatJSONRequestsJSONMode(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -236,7 +323,6 @@ func TestRunTaskAgentRetriesInvalidPlannerResponse(t *testing.T) {
 	}
 }
 
-
 func TestTaskNeedsExistingFileContext(t *testing.T) {
 	cases := []struct {
 		task string
@@ -254,7 +340,6 @@ func TestTaskNeedsExistingFileContext(t *testing.T) {
 		}
 	}
 }
-
 
 func TestReadMultilineAgentTaskPreservesLinesAndBlankLines(t *testing.T) {
 	input := bufio.NewReader(strings.NewReader("Create a Go file.\nName it hello.go.\n\nInclude a main function.\n.done\ny\n"))
@@ -317,7 +402,6 @@ func TestSimpleGoFileCreationPlanDoesNotHandleEditsOrMissingFilename(t *testing.
 	}
 }
 
-
 func TestRunTaskAgentCreatesSimpleGoFileWithoutModelCall(t *testing.T) {
 	root := t.TempDir()
 	oldWD, err := os.Getwd()
@@ -346,12 +430,15 @@ func TestRunTaskAgentCreatesSimpleGoFileWithoutModelCall(t *testing.T) {
 	}
 }
 
-
 func TestRunTaskAgentReconsidersUnnecessaryProjectContextClarification(t *testing.T) {
 	root := t.TempDir()
 	oldWD, err := os.Getwd()
-	if err != nil { t.Fatal(err) }
-	if err := os.Chdir(root); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
 	defer os.Chdir(oldWD)
 
 	requests := 0
@@ -365,14 +452,16 @@ func TestRunTaskAgentReconsidersUnnecessaryProjectContextClarification(t *testin
 			plan := taskPlan{
 				Summary: "Create a C Hello World program",
 				Actions: []taskAction{{
-					Type: "create_file",
-					Path: "hello.c",
+					Type:    "create_file",
+					Path:    "hello.c",
 					Content: "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello, world!\\n\");\n    return 0;\n}\n",
-					Reason: "The user requested a new C program that displays Hello World in the terminal.",
+					Reason:  "The user requested a new C program that displays Hello World in the terminal.",
 				}},
 			}
 			data, marshalErr := json.Marshal(plan)
-			if marshalErr != nil { t.Errorf("marshal test plan: %v", marshalErr) }
+			if marshalErr != nil {
+				t.Errorf("marshal test plan: %v", marshalErr)
+			}
 			content = string(data)
 		default:
 			t.Errorf("unexpected planner request %d", requests)
@@ -388,9 +477,13 @@ func TestRunTaskAgentReconsidersUnnecessaryProjectContextClarification(t *testin
 	if err := runTaskAgent(cfg, task, false, strings.NewReader("y\ny\n"), &output); err != nil {
 		t.Fatal(err)
 	}
-	if requests != 2 { t.Fatalf("planner requests = %d, want 2; output: %s", requests, output.String()) }
+	if requests != 2 {
+		t.Fatalf("planner requests = %d, want 2; output: %s", requests, output.String())
+	}
 	data, err := os.ReadFile(filepath.Join(root, "hello.c"))
-	if err != nil { t.Fatalf("reconsidered plan did not create approved file: %v\\n%s", err, output.String()) }
+	if err != nil {
+		t.Fatalf("reconsidered plan did not create approved file: %v\\n%s", err, output.String())
+	}
 	if !strings.Contains(string(data), "printf") || !strings.Contains(string(data), "Hello, world!") {
 		t.Fatalf("unexpected generated C source: %s", data)
 	}

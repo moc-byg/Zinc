@@ -2,17 +2,51 @@ name: Go
 
 on:
   push:
-    branches: [main, "zinc/**"]
+    branches: [main, "zinc/**", "codex/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "codex/**"]
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.22"
-      - run: go test ./...
-      - run: go build ./...
+      - name: Check formatting
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "Go files need gofmt:"
+            echo "$files"
+            exit 1
+          fi
+      - name: Run static analysis
+        run: go vet ./...
+      - name: Run tests
+        run: go test ./...
+      - name: Build for Linux
+        run: go build ./...
+
+  cross-build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: arm64
+          - goos: android
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Cross-compile
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: go build -o "${{ runner.temp }}/zinc-${{ matrix.goos }}-${{ matrix.goarch }}" .
